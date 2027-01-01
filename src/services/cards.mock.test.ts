@@ -13,7 +13,7 @@ describe("cards mock service", () => {
     expect(order.status).toBe("waiting");
     expect(order.payAmount).toBeTruthy();
 
-    const paid = await cardsMockService.simulatePayOrder(order.id);
+    const paid = await cardsMockService.simulatePayment(order.id);
     expect(paid.status).toBe("completed");
     expect(paid.cardId).toBeTruthy();
     expect(await cardsMockService.getOrder(order.id)).toEqual(paid);

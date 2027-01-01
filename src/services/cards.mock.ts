@@ -207,7 +207,7 @@ export const cardsMockService: CardsService = {
     return [...(transactionsByCard[cardId] ?? [])];
   },
 
-  async simulatePayOrder(orderId) {
+  async simulatePayment(orderId) {
     await delay();
     const order = requireOrder(orderId);
     if (order.status === "completed") return orderStatus(order);

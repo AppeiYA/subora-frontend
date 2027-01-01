@@ -35,7 +35,8 @@ export interface CardsService {
   reveal(id: string): Promise<CardReveal>;
   getCodes(id: string): Promise<CardCode[]>;
   listTransactions(id: string): Promise<CardTransaction[]>;
-  simulatePayOrder(id: string): Promise<CardOrderStatus>;
+  /** Test/staging only: marks an order paid with test money (POST /dev/cards/orders/{id}/pay). */
+  simulatePayment(id: string): Promise<CardOrderStatus>;
   simulatePurchase(id: string, input: SandboxTransactionInput): Promise<SandboxTransactionResult>;
 }
 
@@ -155,7 +156,7 @@ export const liveCardsService: CardsService = {
     return toItems(dto).map(toTransaction);
   },
 
-  async simulatePayOrder(orderId) {
+  async simulatePayment(orderId) {
     return toOrderStatus(
       await http.post<OrderStatusResponseDto>(`/dev/cards/orders/${idPath(orderId)}/pay`),
     );
