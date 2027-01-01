@@ -7,4 +7,6 @@ export const env = {
   apiBasePath: "/api/v1",
   demoMode: __DEMO_MODE__,
   mockCards: import.meta.env.VITE_MOCK_CARDS === "true",
+  /** Fall back to in-memory demo data when the backend is down. On by default. */
+  fallbackEnabled: import.meta.env.VITE_MOCK_FALLBACK !== "false",
 } as const;

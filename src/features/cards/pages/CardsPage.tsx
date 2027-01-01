@@ -27,13 +27,20 @@ export function CardsPage() {
         </Alert>
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <div className="space-y-4">
+      <div className="mt-6 grid gap-6 lg:grid-cols-5">
+        <div className="space-y-4 lg:col-span-2">
           <OrderPanel />
         </div>
 
-        <div className="space-y-4">
-          <h2 className="text-lg font-semibold text-slate-900">Your cards</h2>
+        <div className="space-y-4 lg:col-span-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold text-slate-900">Your cards</h2>
+            {cards.data && cards.data.length > 0 && (
+              <span className="text-xs font-medium text-slate-500">
+                {cards.data.length} {cards.data.length === 1 ? "card" : "cards"}
+              </span>
+            )}
+          </div>
           {cards.isPending ? (
             <LoadingState label="Loading cards…" />
           ) : cards.isError ? (

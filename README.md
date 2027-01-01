@@ -51,6 +51,7 @@ cp .env.example .env
 | `VITE_API_URL` | Backend origin, e.g. `http://localhost:8080`. `/api/v1` is appended automatically (unless already present). |
 | `VITE_DEMO_MODE` | `true` in local development shows the "Demo: no real money" banner, **Simulate payment** and **Simulate purchase** buttons, and hides `pay_address` and checkout links. Always compiled out of production builds. |
 | `VITE_MOCK_CARDS` | `true` uses the typed in-memory `cards.mock.ts` implementation instead of the live card API. Subscriptions still use the live API. |
+| `VITE_MOCK_FALLBACK` | `true` (default) switches the whole app to in-memory demo data when the backend is unreachable or returns 5xx. Set to `false` to always show live errors. |
 
 `.env` is gitignored. Do not put secrets in `VITE_*` variables — Vite embeds all of them in the
 browser bundle.
@@ -60,7 +61,7 @@ browser bundle.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # Vitest: money parsing, single refresh, client retry, card mock
+npm test           # Vitest: unit tests in src/ and user-flow tests in tests/
 npm run lint       # includes the rule blocking fetch outside services/http
 npm run build      # strict tsc -b + production Vite build
 ```
@@ -74,7 +75,10 @@ src/
   app/                 router, providers, protected route
   services/
     http/              client.ts (only fetch), errors.ts, session.ts (tokens, single refresh)
-    auth.service.ts    subscriptions.service.ts   cards.service.ts   cards.mock.ts   index.ts
+    auth.service.ts    subscriptions.service.ts   cards.service.ts   index.ts
+    fallback.ts        proxy that switches live services to mocks when the backend is down
+    auth.mock.ts       subscriptions.mock.ts   cards.mock.ts   (in-memory mocks)
+tests/                 user-flow tests (auth, subscriptions, cards) and fallback unit tests
   types/               api.ts (snake_case DTOs), domain.ts (camelCase domain types)
   features/
     auth/              pages, components, hooks
@@ -87,7 +91,11 @@ src/
 
 - `services/http/client.ts` is the only file allowed to call `fetch`; ESLint enforces this.
 - Services own routes and snake_case ↔ camelCase mapping and expose typed interfaces.
-- `services/index.ts` selects `cardsMockService` or `liveCardsService` once; screens never know.
+- `services/index.ts` selects each service once; screens never know which one is active.
+- Mock fallback: `services/fallback.ts` wraps every live service. On a network error, timeout or
+  5xx it switches the app to the in-memory mock services and shows a "Backend unavailable" banner
+  with a "Try live again" button. Real answers such as 400, 401, 409 and 429 do not start
+  fallback mode. The demo account in fallback mode is `demo@subora.app` / `Demo1234!`.
 - Hooks own query keys, `useQuery`/`useMutation` and invalidation.
 - Reveal and codes bypass TanStack Query: `useCardSecrets` holds them in component state only,
   fetched on a button press and cleared after 60 seconds (or on unmount).
@@ -127,7 +135,8 @@ The frontend follows the OpenAPI document (`subora-api.json`):
 
 ## Verification status
 
-- `npm run build`, `npm test` (31 tests), `npm run lint` pass.
+- `npm run build`, `npm test` (59 tests: 31 unit tests in `src/` and 28 flow/fallback tests in
+  `tests/`), `npm run lint` pass.
 - The ESLint `fetch` restriction was checked by linting a temporary file outside `services/http`.
 - Register, login, `/auth/me`, `/auth/refresh`, logout, create subscription, list subscriptions,
   field-level validation errors and `PUT /subscriptions/{id}/card` (404 for unknown card) were

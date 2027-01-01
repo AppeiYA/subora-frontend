@@ -1,15 +1,19 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Alert, Button, FieldError, Input, Label, Panel } from "../../../components/ui";
+import { useFallbackActive } from "../../../app/useFallback";
+import { FallbackBanner } from "../../../components/FallbackBanner";
+import { Alert, BrandMark, Button, FieldError, Input, Label, Panel } from "../../../components/ui";
 import { env } from "../../../lib/env";
 import { isValidEmail } from "../../../lib/validation";
 import { fieldErrors, isApiError } from "../../../services/http/errors";
+import { MOCK_DEMO_EMAIL, MOCK_DEMO_PASSWORD } from "../../../services/auth.mock";
 import { useLogin } from "../hooks/useAuth";
 
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const login = useLogin();
+  const fallbackActive = useFallbackActive();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localErrors, setLocalErrors] = useState<{ email?: string; password?: string }>({});
@@ -35,20 +39,39 @@ export function LoginPage() {
   const serverErrors = fieldErrors(login.error);
 
   return (
-    <div className="mx-auto max-w-md px-4 py-10 sm:py-16">
+    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-8 sm:py-14">
       {env.demoMode && (
         <div className="mb-4 rounded-xl bg-amber-400 px-4 py-2 text-center text-sm font-semibold text-amber-950">
           Demo: no real money
         </div>
       )}
 
-      <div className="mb-6 text-center">
-        <h1 className="text-3xl font-bold tracking-tight text-indigo-700">Subora</h1>
+      <div className="mb-6 flex flex-col items-center text-center">
+        <BrandMark size="lg" />
+        <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-900">Subora</h1>
         <p className="mt-1 text-sm text-slate-600">Guard your free trials with a virtual card.</p>
       </div>
 
-      <Panel>
+      {fallbackActive && (
+        <div className="mb-4 overflow-hidden rounded-xl border border-amber-300">
+          <FallbackBanner />
+        </div>
+      )}
+
+      <Panel className="shadow-xl shadow-slate-200/70">
         <h2 className="text-xl font-semibold text-slate-900">Log in</h2>
+        <p className="mt-1 text-sm text-slate-500">Welcome back. Enter your details to continue.</p>
+
+        {fallbackActive && (
+          <div className="mt-4">
+            <Alert tone="warning" title="Demo account">
+              <p>
+                Use <strong>{MOCK_DEMO_EMAIL}</strong> and <strong>{MOCK_DEMO_PASSWORD}</strong>{" "}
+                while the backend is unavailable.
+              </p>
+            </Alert>
+          </div>
+        )}
 
         {login.error && !isApiError(login.error) && (
           <div className="mt-4">
@@ -68,6 +91,7 @@ export function LoginPage() {
               id="login-email"
               type="email"
               autoComplete="email"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               aria-invalid={Boolean(localErrors.email || serverErrors.email)}
@@ -81,6 +105,7 @@ export function LoginPage() {
               id="login-password"
               type="password"
               autoComplete="current-password"
+              placeholder="Your password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               aria-invalid={Boolean(localErrors.password || serverErrors.password)}
