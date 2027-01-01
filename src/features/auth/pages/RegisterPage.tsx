@@ -1,7 +1,5 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useFallbackActive } from "../../../app/useFallback";
-import { FallbackBanner } from "../../../components/FallbackBanner";
 import { useToast } from "../../../components/Toast";
 import { Alert, BrandMark, Button, FieldError, Input, Label, Panel } from "../../../components/ui";
 import { env } from "../../../lib/env";
@@ -21,7 +19,6 @@ export function RegisterPage() {
   const location = useLocation();
   const register = useRegister();
   const toast = useToast();
-  const fallbackActive = useFallbackActive();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -67,12 +64,6 @@ export function RegisterPage() {
         <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-100">Subora</h1>
         <p className="mt-1 text-sm text-slate-400">Guard your free trials with a virtual card.</p>
       </div>
-
-      {fallbackActive && (
-        <div className="mb-4 overflow-hidden rounded-xl border border-amber-400/40">
-          <FallbackBanner />
-        </div>
-      )}
 
       <Panel className="shadow-xl shadow-black/30">
         <h2 className="text-xl font-semibold text-slate-100">Create an account</h2>

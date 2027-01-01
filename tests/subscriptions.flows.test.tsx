@@ -1,15 +1,10 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { activateFallback } from "../src/services/fallback";
 import { saveTokens } from "../src/services/http/session";
-import { renderApp } from "./helpers";
+import { ok, renderApp, stubFetch } from "./helpers";
 
-function signInToFallback() {
-  activateFallback("subscriptions");
-  saveTokens({
-    accessToken: "mock.access.usr_mock_demo.1",
-    refreshToken: "mock.refresh.usr_mock_demo.1",
-  });
+function dateIn(days: number): string {
+  return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 }
 
 function subscriptionItem(name: string): HTMLElement {
@@ -18,15 +13,101 @@ function subscriptionItem(name: string): HTMLElement {
   return item;
 }
 
+function stubBackend() {
+  const createdAt = new Date().toISOString();
+  let subscriptions: Record<string, unknown>[] = [
+    {
+      id: "sub_demo_streaming",
+      name: "Streaming Plus",
+      amount_minor: 1599,
+      currency: "USD",
+      billing_cycle: "monthly",
+      next_billing_date: dateIn(3),
+      is_trial: false,
+      status: "active",
+      card_id: null,
+      created_at: createdAt,
+    },
+    {
+      id: "sub_demo_cloud",
+      name: "Cloud Storage",
+      amount_minor: 9900,
+      currency: "USD",
+      billing_cycle: "yearly",
+      next_billing_date: dateIn(28),
+      is_trial: false,
+      status: "active",
+      card_id: null,
+      created_at: createdAt,
+    },
+    {
+      id: "sub_demo_fitness",
+      name: "Fitness Trial",
+      amount_minor: 3999,
+      currency: "USD",
+      billing_cycle: "monthly",
+      next_billing_date: dateIn(5),
+      is_trial: true,
+      status: "active",
+      card_id: null,
+      created_at: createdAt,
+    },
+  ];
+
+  return stubFetch((url, init) => {
+    if (url.endsWith("/auth/me")) {
+      return ok({ id: "usr_live", name: "Live User", email: "live@example.com" });
+    }
+    if (url.endsWith("/subscriptions") && init?.method === "POST") {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      const created = {
+        id: `sub_new_${subscriptions.length + 1}`,
+        name: body.name,
+        amount_minor: body.amount_minor,
+        currency: "USD",
+        billing_cycle: body.billing_cycle,
+        next_billing_date: body.next_billing_date,
+        is_trial: body.is_trial,
+        status: "active",
+        card_id: null,
+        created_at: new Date().toISOString(),
+      };
+      subscriptions = [created, ...subscriptions];
+      return ok(created, 201);
+    }
+    if (url.endsWith("/subscriptions") && init?.method === "GET") {
+      return ok(subscriptions);
+    }
+    if (url.endsWith("/subscriptions") && init === undefined) {
+      return ok(subscriptions);
+    }
+    if (url.includes("/subscriptions/") && url.endsWith("/card") && init?.method === "PUT") {
+      const body = JSON.parse(String(init.body)) as { card_id: string };
+      const id = decodeURIComponent(url.split("/subscriptions/")[1].split("/card")[0]);
+      const target = subscriptions.find((sub) => sub.id === id);
+      if (!target) throw new Error(`unknown subscription: ${id}`);
+      target.card_id = body.card_id;
+      return ok(target);
+    }
+    if (url.endsWith("/cards")) {
+      return ok([
+        { id: "vcard_demo_1480", status: "frozen", last4: "1480", balance_minor: 1500 },
+      ]);
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+}
+
 beforeEach(() => {
-  signInToFallback();
+  saveTokens({ accessToken: "live-access", refreshToken: "live-refresh" });
 });
 
 describe("subscription flows", () => {
-  it("shows the demo subscriptions and trial on the dashboard", async () => {
+  it("shows the subscriptions and trial on the dashboard", async () => {
+    stubBackend();
     renderApp("/dashboard");
 
-    expect(await screen.findByRole("heading", { name: "Hi, Demo User" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Hi, Live User" })).toBeTruthy();
     // Renewals within 7 days are listed; Cloud Storage renews in 28 days, so it
     // shows only in the monthly total: 15.99 + (99.00 / 12) + 39.99 = $64.23.
     expect(await screen.findByText("Streaming Plus")).toBeTruthy();
@@ -38,6 +119,7 @@ describe("subscription flows", () => {
   });
 
   it("validates the add form and adds a subscription that appears in the list", async () => {
+    stubBackend();
     renderApp("/subscriptions");
     expect(await screen.findByRole("heading", { name: "Your subscriptions (3)" })).toBeTruthy();
 
@@ -59,7 +141,8 @@ describe("subscription flows", () => {
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("");
   });
 
-  it("keeps a new subscription at the top of the list for an empty-amount error", async () => {
+  it("keeps a new subscription out of the list for an empty-amount error", async () => {
+    stubBackend();
     renderApp("/subscriptions");
     await screen.findByRole("heading", { name: "Your subscriptions (3)" });
 
@@ -74,6 +157,7 @@ describe("subscription flows", () => {
   });
 
   it("links a guard card to a subscription", async () => {
+    stubBackend();
     renderApp("/subscriptions");
     await screen.findByRole("heading", { name: "Your subscriptions (3)" });
 

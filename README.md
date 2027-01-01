@@ -49,10 +49,9 @@ cp .env.example .env
 | Variable | Meaning |
 | --- | --- |
 | `VITE_API_URL` | Backend origin, e.g. `http://localhost:8080`. `/api/v1` is appended automatically (unless already present). |
-| `VITE_DEMO_MODE` | `true` in local development shows the "Demo: no real money" banner, **Simulate payment** and **Simulate purchase** buttons, and hides `pay_address` and checkout links. Always compiled out of production builds. |
-| `VITE_MOCK_CARDS` | `true` uses the typed in-memory `cards.mock.ts` implementation instead of the live card API. Subscriptions still use the live API. |
-| `VITE_MOCK_FALLBACK` | `true` (default in demo/staging) switches the whole app to in-memory demo data when the backend is unreachable or returns 5xx. Set to `false` to always show live errors. Mocks and fallback are disabled on a live production backend. |
-| `VITE_STAGING` | `true` marks the backend as staging. Localhost and URLs with `staging` or `test` in the host count as staging too. Staging, demo and fallback mode show **Simulate payment** and test-address notes. A live production backend hides them and shows real payment copy only. |
+| `VITE_DEMO_MODE` | `true` in local development shows the "Demo: no real money" banner, **Simulate payment** and **Simulate purchase** buttons, and hides `pay_address` and checkout links. Always compiled out of production builds. Mock cards also show **Simulate purchase** in staging. |
+| `VITE_MOCK_CARDS` | `true` uses the typed in-memory `cards.mock.ts` implementation instead of the live card API. Auth and subscriptions always use the live API. Card mocks work only in demo, staging and test mode, and never on a live production backend. |
+| `VITE_STAGING` | `true` marks the backend as staging. Localhost and URLs with `staging` or `test` in the host count as staging too. Staging and demo mode show **Simulate payment** and test-address notes. A live production backend hides them and shows real payment copy only. |
 
 `.env` is gitignored. Do not put secrets in `VITE_*` variables — Vite embeds all of them in the
 browser bundle.
@@ -77,9 +76,8 @@ src/
   services/
     http/              client.ts (only fetch), errors.ts, session.ts (tokens, single refresh)
     auth.service.ts    subscriptions.service.ts   cards.service.ts   index.ts
-    fallback.ts        proxy that switches live services to mocks when the backend is down
-    auth.mock.ts       subscriptions.mock.ts   cards.mock.ts   (in-memory mocks)
-tests/                 user-flow tests (auth, subscriptions, cards) and fallback unit tests
+    cards.mock.ts      in-memory card mock (VITE_MOCK_CARDS only)
+tests/                 user-flow tests (auth, subscriptions, cards) and staging flow tests
   types/               api.ts (snake_case DTOs), domain.ts (camelCase domain types)
   features/
     auth/              pages, components, hooks
@@ -93,11 +91,13 @@ tests/                 user-flow tests (auth, subscriptions, cards) and fallback
 - `services/http/client.ts` is the only file allowed to call `fetch`; ESLint enforces this.
 - Services own routes and snake_case ↔ camelCase mapping and expose typed interfaces.
 - `services/index.ts` selects each service once; screens never know which one is active.
-- Mock fallback: `services/fallback.ts` wraps every live service. On a network error, timeout or
-  5xx it switches the app to the in-memory mock services and shows a "Backend unavailable" banner
-  with a "Try live again" button. Real answers such as 400, 401, 409 and 429 do not start
-  fallback mode. The demo account in fallback mode is `demo@subora.app` / `Demo1234!`.
+- There is no mock fallback. When the backend is down or returns 5xx, the screen shows the real
+  error. The only mock is the typed card mock selected by `VITE_MOCK_CARDS=true` in demo, staging
+  and test mode.
 - Hooks own query keys, `useQuery`/`useMutation` and invalidation.
+- The open card order ID is saved in `localStorage` under `subora.open_order_id`. After a reload,
+  the cards screen reads it and resumes polling. The key is removed when the order reaches a final
+  status.
 - Reveal and codes bypass TanStack Query: `useCardSecrets` holds them in component state only,
   fetched on a button press and cleared after 60 seconds (or on unmount).
 - Refresh tokens are single-use: `session.ts` runs one refresh at a time via a single-flight promise
@@ -116,8 +116,8 @@ tests/                 user-flow tests (auth, subscriptions, cards) and fallback
 
 - `vercel.json` rewrites every path to `/index.html`, so deep links such as `/dashboard` and
   `/login` work on Vercel.
-- The backend's `/dev/...` test routes are not production features. In demo, staging and fallback
-  mode, the order screen shows a "Simulate payment" button and test-address notes for open orders.
+- The backend's `/dev/...` test routes are not production features. In demo and staging mode,
+  the order screen shows a "Simulate payment" button and test-address notes for open orders.
   On a live production backend these controls are hidden. Set `VITE_STAGING=true` in Vercel when
   the build points at a staging backend (or use an API host that contains `staging` or `test`).
 
@@ -147,7 +147,7 @@ The frontend follows the OpenAPI document (`subora-api.json`):
 
 ## Verification status
 
-- `npm run build`, `npm test` (59 tests: 31 unit tests in `src/` and 28 flow/fallback tests in
+- `npm run build`, `npm test` (53 tests: 31 unit tests in `src/` and 22 flow/staging tests in
   `tests/`), `npm run lint` pass.
 - The ESLint `fetch` restriction was checked by linting a temporary file outside `services/http`.
 - Register, login, `/auth/me`, `/auth/refresh`, logout, create subscription, list subscriptions,

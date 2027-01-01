@@ -1,6 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { activateFallback, isFallbackActive } from "../src/services/fallback";
 import { readTokens, saveTokens } from "../src/services/http/session";
 import { fail, ok, renderApp, stubFetch } from "./helpers";
 
@@ -73,8 +72,6 @@ describe("auth flows", () => {
 
     expect(await screen.findByRole("heading", { name: "Hi, Ada Lovelace" })).toBeTruthy();
     expect(readTokens()).toEqual({ accessToken: "live-access", refreshToken: "live-refresh" });
-    expect(screen.queryByText(/Backend unavailable/)).toBeNull();
-    expect(isFallbackActive()).toBe(false);
 
     const registerCall = fetchMock.mock.calls.find(([input]) =>
       String(input).endsWith("/auth/register"),
@@ -128,53 +125,49 @@ describe("auth flows", () => {
       accessToken: "staging-access",
       refreshToken: "staging-refresh",
     });
-    expect(isFallbackActive()).toBe(false);
     expect(
       fetchMock.mock.calls.some(([input]) => String(input).endsWith("/auth/login")),
     ).toBe(true);
   });
 
-  it("falls back to demo mode when the backend returns 500 on register", async () => {
+  it("shows an error when the backend returns 500 on register", async () => {
     const fetchMock = stubFetch((url) => {
       if (url.endsWith("/auth/register")) return fail(500, "internal server error");
-      throw new Error(`unexpected live fetch after fallback: ${url}`);
+      throw new Error(`unexpected fetch: ${url}`);
     });
 
     renderApp("/register");
     fillRegister("Grace Hopper", "grace@example.com", "Password123!");
     fireEvent.click(await screen.findByRole("button", { name: "Create account" }));
 
-    // The mock register signs the new account in and opens the dashboard.
-    expect(await screen.findByRole("heading", { name: "Hi, Grace Hopper" })).toBeTruthy();
-    expect(await screen.findByText(/Backend unavailable/)).toBeTruthy();
-    expect(isFallbackActive()).toBe(true);
-    expect(readTokens()?.accessToken).toMatch(/^mock\.access\./);
-    // Mock subscriptions load without touching the backend again.
-    expect(await screen.findByText("Streaming Plus")).toBeTruthy();
+    expect(await screen.findByText("internal server error")).toBeTruthy();
+    expect(readTokens()).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the rate-limit message and does not start fallback mode on 429", async () => {
+  it("shows the rate-limit message on 429", async () => {
     stubFetch(() => fail(429, "too many requests"));
     renderApp("/login");
     fillLogin("ada@example.com", "Password123!");
     fireEvent.click(await screen.findByRole("button", { name: "Log in" }));
 
     expect(await screen.findByText("Too many attempts, try again later")).toBeTruthy();
-    expect(screen.queryByText(/Backend unavailable/)).toBeNull();
-    expect(isFallbackActive()).toBe(false);
   });
 
   it("lets a signed-in user log out from the dashboard", async () => {
-    activateFallback("auth");
-    saveTokens({
-      accessToken: "mock.access.usr_mock_demo.1",
-      refreshToken: "mock.refresh.usr_mock_demo.1",
+    stubFetch((url) => {
+      if (url.endsWith("/auth/me")) {
+        return ok({ id: "usr_live", name: "Live User", email: "live@example.com" });
+      }
+      if (url.endsWith("/auth/logout")) return ok(null);
+      if (url.endsWith("/subscriptions")) return ok({ items: [] });
+      if (url.endsWith("/cards")) return ok({ items: [] });
+      throw new Error(`unexpected fetch: ${url}`);
     });
+    saveTokens({ accessToken: "live-access", refreshToken: "live-refresh" });
     renderApp("/dashboard");
 
-    expect(await screen.findByRole("heading", { name: "Hi, Demo User" })).toBeTruthy();
-    expect(screen.getByText(/Backend unavailable/)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Hi, Live User" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Log out" }));
     expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();

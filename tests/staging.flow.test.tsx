@@ -1,6 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { isFallbackActive } from "../src/services/fallback";
 import { readTokens, saveTokens } from "../src/services/http/session";
 import { fail, ok, renderApp, stubFetch } from "./helpers";
 
@@ -99,7 +98,6 @@ describe("live staging flow", () => {
       accessToken: "stage-access",
       refreshToken: "stage-refresh",
     });
-    expect(isFallbackActive()).toBe(false);
 
     fireEvent.click(screen.getAllByRole("link", { name: "Subscriptions" })[0]);
     expect(await screen.findByRole("heading", { name: "Your subscriptions (0)" })).toBeTruthy();
@@ -123,7 +121,6 @@ describe("live staging flow", () => {
 
     expect(await screen.findByText("Payment received")).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Guard card •••• 1001" })).toBeTruthy();
-    expect(isFallbackActive()).toBe(false);
     expect(
       fetchMock.mock.calls.some(([input]) => String(input).endsWith("/dev/cards/orders/ord_stage_1/pay")),
     ).toBe(true);
@@ -132,10 +129,9 @@ describe("live staging flow", () => {
     ).toBeGreaterThanOrEqual(1);
   });
 
-  it("does not use mocks or fallback on a live production backend", async () => {
+  it("does not use card mocks on a live production backend", async () => {
     vi.stubEnv("VITE_STAGING", "false");
     vi.stubEnv("VITE_API_URL", "https://api.subora.example");
-    vi.stubEnv("VITE_MOCK_FALLBACK", "true");
     vi.stubEnv("VITE_MOCK_CARDS", "true");
     saveTokens({ accessToken: "live-access", refreshToken: "live-refresh" });
     const fetchMock = stubFetch((url) => {
@@ -149,11 +145,11 @@ describe("live staging flow", () => {
 
     renderApp("/subscriptions");
     expect((await screen.findAllByText("internal server error")).length).toBeGreaterThan(0);
-    await waitFor(() => expect(isFallbackActive()).toBe(false));
-    expect(screen.queryByText(/Backend unavailable/)).toBeNull();
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([input]) => String(input).endsWith("/subscriptions")),
+      ).toBe(true),
+    );
     expect(screen.queryByText("Streaming Plus")).toBeNull();
-    expect(
-      fetchMock.mock.calls.some(([input]) => String(input).endsWith("/subscriptions")),
-    ).toBe(true);
   });
 });
