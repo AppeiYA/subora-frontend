@@ -50,7 +50,7 @@ cp .env.example .env
 | --- | --- |
 | `VITE_API_URL` | Backend origin, e.g. `http://localhost:8080`. `/api/v1` is appended automatically (unless already present). |
 | `VITE_DEMO_MODE` | `true` in local development shows the "Demo: no real money" banner, **Simulate payment** and **Simulate purchase** buttons, and hides `pay_address` and checkout links. Always compiled out of production builds. |
-| `VITE_MOCK_CARDS` | `true` uses the typed in-memory `cards.mock.ts` implementation (card endpoints are not built yet on the live backend). Subscriptions still use the live API. |
+| `VITE_MOCK_CARDS` | `true` uses the typed in-memory `cards.mock.ts` implementation instead of the live card API. Subscriptions still use the live API. |
 
 `.env` is gitignored. Do not put secrets in `VITE_*` variables — Vite embeds all of them in the
 browser bundle.
@@ -105,27 +105,25 @@ src/
 
 ## Differences between the task description, OpenAPI spec and backend code
 
-Where the prompt and backend code differed on existing routes, **the code won**:
+The frontend follows the OpenAPI document (`subora-api.json`):
 
-1. `POST /auth/register` returns `{id, name, email}` (201), **not** a token pair, despite OpenAPI
-   describing `TokenEnvelope` ("registered and logged in"). `useRegister` calls `/auth/login` right
-   after registration to sign the user in.
-2. `PUT /subscriptions/{id}/card` is **live** in the backend code and OpenAPI (the prompt listed it
-   under "Not built yet"). It is implemented as a real service method; with `VITE_MOCK_CARDS=true`,
-   linking a mock card is kept in memory so the screen still works.
-3. `GET /cards/pricing` returns `{online_card: {card_issue_minor, topup_fee_percent,
+1. `POST /auth/register` returns a token pair (201, `TokenEnvelope`). The service saves the tokens
+   and signs the user in right away; no follow-up `/auth/login` call is made.
+2. List endpoints wrap their array in `data.items`: `GET /subscriptions`, `GET /cards` and
+   `GET /cards/{id}/transactions`. Services read `data.items`.
+3. `PUT /subscriptions/{id}/card` is a real service method; with `VITE_MOCK_CARDS=true`, linking a
+   mock card is kept in memory so the screen still works.
+4. `GET /cards/pricing` returns `{online_card: {card_issue_minor, topup_fee_percent,
    topup_fixed_fee_minor, topup_min_minor}}`, wrapped rather than flat; `cards.service.ts` unwraps it.
-4. `GET /cards/orders/{id}` returns only `{id, status, card_id?}`, not the full order with checkout
+5. `GET /cards/orders/{id}` returns only `{id, status, card_id?}`, not the full order with checkout
    details. Polling uses this status endpoint; full payment details come from `POST /cards/orders`.
-5. `POST /cards/orders` omits `checkout_url`, `pay_address`, `pay_amount`, `expires_at` when not yet
-   available (`omitempty`) and also returns `pay_amount_minor`, `pay_currency`, `pay_network`.
-6. `GET /cards/{id}/codes` returns `{codes: [...], wallet_code_status?}` rather than a bare array.
-7. `POST /dev/cards/orders/{id}/pay` returns the status-only `{id, status, card_id?}`. The backend
-   also has a sandbox route `POST /dev/cards/{id}/activate` (in OpenAPI, not in the prompt), which
-   the frontend does not call.
-8. `Subscription.card_id` uses `omitempty` in Go (omitted when unset) rather than an explicit
-   `null`; the DTO accepts both. `Card.last4` and `balance_minor` are non-nullable in Go, though the
-   frontend still handles `null` defensively.
+6. `POST /cards/orders` omits `checkout_url`, `pay_address`, `pay_amount`, `expires_at` when not yet
+   available and also returns `pay_amount_minor`, `pay_currency`, `pay_network`.
+7. `GET /cards/{id}/codes` returns `{codes: [...], wallet_code_status?}` rather than a bare array.
+8. `POST /dev/cards/orders/{id}/pay` returns the status-only `{id, status, card_id?}`. The sandbox
+   route `POST /dev/cards/{id}/activate` exists in OpenAPI but the frontend does not call it.
+9. `Subscription.card_id` may be absent or `null`; the DTO accepts both. `Card.last4` and
+   `balance_minor` are handled defensively for `null`.
 
 ## Verification status
 

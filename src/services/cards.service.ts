@@ -3,6 +3,7 @@ import type {
   CardOrderDto,
   CodeDto,
   CodesDto,
+  ListDto,
   OrderStatusResponseDto,
   PricingDto,
   RevealDto,
@@ -122,7 +123,8 @@ export const liveCardsService: CardsService = {
   },
 
   async listCards() {
-    return (await http.get<CardDto[]>("/cards")).map(toCard);
+    const dto = await http.get<ListDto<CardDto>>("/cards");
+    return (dto.items ?? []).map(toCard);
   },
 
   async getCard(cardId) {
@@ -147,9 +149,8 @@ export const liveCardsService: CardsService = {
   },
 
   async listTransactions(cardId) {
-    return (await http.get<TransactionDto[]>(`/cards/${idPath(cardId)}/transactions`)).map(
-      toTransaction,
-    );
+    const dto = await http.get<ListDto<TransactionDto>>(`/cards/${idPath(cardId)}/transactions`);
+    return (dto.items ?? []).map(toTransaction);
   },
 
   async simulatePayOrder(orderId) {

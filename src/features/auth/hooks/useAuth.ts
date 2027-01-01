@@ -30,12 +30,8 @@ export function useLogin() {
 export function useRegister() {
   const queryClient = useQueryClient();
   return useMutation({
-    // The backend's /auth/register returns a User, not tokens, so sign in right after.
-    mutationFn: async (input: RegisterInput) => {
-      const user = await authService.register(input);
-      await authService.login({ email: input.email, password: input.password });
-      return user;
-    },
+    // POST /auth/register returns a token pair and signs the user in.
+    mutationFn: (input: RegisterInput) => authService.register(input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: authKeys.me });
     },

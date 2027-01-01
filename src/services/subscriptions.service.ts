@@ -1,5 +1,6 @@
 import type {
   CreateSubscriptionDto,
+  ListDto,
   SubscriptionDto,
 } from "../types/api";
 import type {
@@ -42,7 +43,8 @@ function toDto(input: CreateSubscriptionInput): CreateSubscriptionDto {
 
 export const liveSubscriptionsService: SubscriptionsService = {
   async list() {
-    return (await http.get<SubscriptionDto[]>("/subscriptions")).map(toSubscription);
+    const dto = await http.get<ListDto<SubscriptionDto>>("/subscriptions");
+    return (dto.items ?? []).map(toSubscription);
   },
 
   async create(input) {

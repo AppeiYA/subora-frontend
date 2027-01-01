@@ -4,7 +4,7 @@ import { http } from "./http/client";
 import { clearSession, readTokens, refreshSession, saveTokens } from "./http/session";
 
 export interface AuthService {
-  register(input: RegisterInput): Promise<User>;
+  register(input: RegisterInput): Promise<TokenPair>;
   login(input: LoginInput): Promise<TokenPair>;
   logout(): Promise<void>;
   me(): Promise<User>;
@@ -20,14 +20,16 @@ function toTokenPair(dto: TokenPairDto): TokenPair {
 }
 
 export const liveAuthService: AuthService = {
-  // POST /auth/register returns {id, name, email}, NOT a token pair.
+  // POST /auth/register returns a token pair (201) and logs the user in.
   async register(input) {
-    const dto = await http.post<UserDto>("/auth/register", {
+    const dto = await http.post<TokenPairDto>("/auth/register", {
       name: input.name.trim(),
       email: input.email.trim(),
       password: input.password,
     });
-    return toUser(dto);
+    const tokens = toTokenPair(dto);
+    saveTokens(tokens);
+    return tokens;
   },
 
   async login(input) {

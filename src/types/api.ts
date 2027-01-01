@@ -24,6 +24,11 @@ export interface TokenPairDto {
   refresh_token: string;
 }
 
+/** List endpoints wrap the array in `data.items`. */
+export interface ListDto<T> {
+  items: T[];
+}
+
 export type BillingCycleDto = "monthly" | "yearly";
 export type SubscriptionStatusDto = "active" | "paused" | "cancelled";
 

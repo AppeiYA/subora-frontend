@@ -21,13 +21,11 @@ export function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localErrors, setLocalErrors] = useState<LocalErrors>({});
-  const [createdButNotSignedIn, setCreatedButNotSignedIn] = useState(false);
 
   const from = (location.state as { from?: string } | null)?.from ?? "/";
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setCreatedButNotSignedIn(false);
     const errors: LocalErrors = {};
     if (!isValidName(name)) errors.name = "Name must be 2 to 100 characters.";
     if (!isValidEmail(email)) errors.email = "Enter a valid email address.";
@@ -39,9 +37,7 @@ export function RegisterPage() {
       await register.mutateAsync({ name, email, password });
       navigate(from, { replace: true });
     } catch {
-      // If registration succeeded but the follow-up login was rate limited,
-      // invite the user to sign in instead of retrying automatically.
-      setCreatedButNotSignedIn(true);
+      // Error is rendered below from the mutation state.
     }
   };
 
@@ -66,15 +62,6 @@ export function RegisterPage() {
         {register.error && serverErrors.name === undefined && serverErrors.email === undefined && serverErrors.password === undefined && (
           <div className="mt-4">
             <Alert tone="danger">{register.error instanceof Error ? register.error.message : "Registration failed."}</Alert>
-            {createdButNotSignedIn && (
-              <p className="mt-2 text-sm text-slate-600">
-                If your account was created,{" "}
-                <Link to="/login" className="font-semibold text-indigo-700 hover:underline">
-                  log in here
-                </Link>
-                .
-              </p>
-            )}
           </div>
         )}
 
