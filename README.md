@@ -1,0 +1,145 @@
+# Subora Frontend
+
+React + TypeScript (strict) + Vite + Tailwind + React Router + TanStack Query.
+
+Subora tracks free trials and subscriptions alongside a **guard card** (virtual card) that stays
+frozen until you unfreeze it for a charge. No secrets live in the frontend — the backend owns all
+provider keys, webhook secrets and card storage.
+
+## Setup on Windows with WSL 2
+
+Run these commands inside an Ubuntu (WSL 2) terminal, preferably with the project under your Linux
+home directory (for example `~/projects/subora-frontend`) rather than `/mnt/c/...` for faster file
+watches and builds.
+
+### 1. Install Node.js
+
+```bash
+sudo apt update
+sudo apt install -y curl git build-essential
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+source ~/.bashrc
+nvm install 24
+nvm use 24
+node -v && npm -v
+```
+
+If Node was installed on Windows only, `node.exe` is slower from WSL and has different path
+semantics — install Node inside WSL as above.
+
+### 2. Start the backend
+
+Clone and start `https://github.com/AppeiYA/subora-backend` following its README (Docker Desktop
+with WSL 2 integration enabled, `docker compose up -d --build`, migrations). Its default CORS origin
+is `http://localhost:5173`, which matches this Vite dev server. The API listens on
+`http://localhost:8080` and serves `/api/v1`.
+
+Check it:
+
+```bash
+curl http://localhost:8080/api/healthz
+```
+
+### 3. Configure this frontend
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Meaning |
+| --- | --- |
+| `VITE_API_URL` | Backend origin, e.g. `http://localhost:8080`. `/api/v1` is appended automatically (unless already present). |
+| `VITE_DEMO_MODE` | `true` in local development shows the "Demo: no real money" banner, **Simulate payment** and **Simulate purchase** buttons, and hides `pay_address` and checkout links. Always compiled out of production builds. |
+| `VITE_MOCK_CARDS` | `true` uses the typed in-memory `cards.mock.ts` implementation (card endpoints are not built yet on the live backend). Subscriptions still use the live API. |
+
+`.env` is gitignored. Do not put secrets in `VITE_*` variables — Vite embeds all of them in the
+browser bundle.
+
+### 4. Run, test and build
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # Vitest: money parsing, single refresh, client retry, card mock
+npm run lint       # includes the rule blocking fetch outside services/http
+npm run build      # strict tsc -b + production Vite build
+```
+
+## Architecture
+
+One-way dependency flow: **page / component → hook → service → http client**.
+
+```
+src/
+  app/                 router, providers, protected route
+  services/
+    http/              client.ts (only fetch), errors.ts, session.ts (tokens, single refresh)
+    auth.service.ts    subscriptions.service.ts   cards.service.ts   cards.mock.ts   index.ts
+  types/               api.ts (snake_case DTOs), domain.ts (camelCase domain types)
+  features/
+    auth/              pages, components, hooks
+    dashboard/         pages
+    subscriptions/     pages, components, hooks
+    cards/             pages, components, hooks (including useCardSecrets)
+  components/          shared UI and states
+  lib/                 money.ts, dates.ts, validation.ts, env.ts
+```
+
+- `services/http/client.ts` is the only file allowed to call `fetch`; ESLint enforces this.
+- Services own routes and snake_case ↔ camelCase mapping and expose typed interfaces.
+- `services/index.ts` selects `cardsMockService` or `liveCardsService` once; screens never know.
+- Hooks own query keys, `useQuery`/`useMutation` and invalidation.
+- Reveal and codes bypass TanStack Query: `useCardSecrets` holds them in component state only,
+  fetched on a button press and cleared after 60 seconds (or on unmount).
+- Refresh tokens are single-use: `session.ts` runs one refresh at a time via a single-flight promise
+  and the Web Locks API across tabs, re-reads storage inside the lock, and makes waiting requests
+  use the new token. `client.ts` retries a failed protected request exactly once; rate-limited auth
+  routes (`/auth/login`, `/register`, `/refresh`, `/logout`) are never auto-retried.
+
+## Honest limits
+
+- Subora does **not** cancel subscriptions for you.
+- A frozen card is intended to block charges, but that behaviour is **not yet tested** against real
+  providers — do not rely on it to block every charge.
+- Loading money onto a card may **not be refundable**. The UI warns before ordering and unfreezing.
+
+## Differences between the task description, OpenAPI spec and backend code
+
+Where the prompt and backend code differed on existing routes, **the code won**:
+
+1. `POST /auth/register` returns `{id, name, email}` (201), **not** a token pair, despite OpenAPI
+   describing `TokenEnvelope` ("registered and logged in"). `useRegister` calls `/auth/login` right
+   after registration to sign the user in.
+2. `PUT /subscriptions/{id}/card` is **live** in the backend code and OpenAPI (the prompt listed it
+   under "Not built yet"). It is implemented as a real service method; with `VITE_MOCK_CARDS=true`,
+   linking a mock card is kept in memory so the screen still works.
+3. `GET /cards/pricing` returns `{online_card: {card_issue_minor, topup_fee_percent,
+   topup_fixed_fee_minor, topup_min_minor}}`, wrapped rather than flat; `cards.service.ts` unwraps it.
+4. `GET /cards/orders/{id}` returns only `{id, status, card_id?}`, not the full order with checkout
+   details. Polling uses this status endpoint; full payment details come from `POST /cards/orders`.
+5. `POST /cards/orders` omits `checkout_url`, `pay_address`, `pay_amount`, `expires_at` when not yet
+   available (`omitempty`) and also returns `pay_amount_minor`, `pay_currency`, `pay_network`.
+6. `GET /cards/{id}/codes` returns `{codes: [...], wallet_code_status?}` rather than a bare array.
+7. `POST /dev/cards/orders/{id}/pay` returns the status-only `{id, status, card_id?}`. The backend
+   also has a sandbox route `POST /dev/cards/{id}/activate` (in OpenAPI, not in the prompt), which
+   the frontend does not call.
+8. `Subscription.card_id` uses `omitempty` in Go (omitted when unset) rather than an explicit
+   `null`; the DTO accepts both. `Card.last4` and `balance_minor` are non-nullable in Go, though the
+   frontend still handles `null` defensively.
+
+## Verification status
+
+- `npm run build`, `npm test` (31 tests), `npm run lint` pass.
+- The ESLint `fetch` restriction was checked by linting a temporary file outside `services/http`.
+- Register, login, `/auth/me`, `/auth/refresh`, logout, create subscription, list subscriptions,
+  field-level validation errors and `PUT /subscriptions/{id}/card` (404 for unknown card) were
+  verified against the real backend running locally in Docker.
+- The card screens were exercised through the typed mock service (pricing → order → simulated
+  payment → freeze/unfreeze → reveal → codes → transactions → simulated purchase). The real card
+  endpoints and `/dev` routes could **not** be verified against a live Vibed account; no test API key
+  was available. Freeze-decline behaviour on real providers remains untested.
+- Demo strings were checked to be absent from the production bundle even when built with
+  `VITE_DEMO_MODE=true`.
+- A headless Chrome smoke run exercised register → login → dashboard → add/list subscription →
+  card order → simulated payment → frozen card controls with no console errors; the 429 UI
+  (`Too many attempts, try again later`) was also observed when the backend rate limit was hit.

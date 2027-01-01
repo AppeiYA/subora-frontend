@@ -1,0 +1,248 @@
+import { useState, type FormEvent } from "react";
+import { EmptyState, ErrorState, LoadingState } from "../../../components/States";
+import { Alert, Badge, Button, FieldError, Input, Label, Panel, Select } from "../../../components/ui";
+import { env } from "../../../lib/env";
+import { formatDecimalUSD, formatMinor, parseMoneyToMinor } from "../../../lib/money";
+import { fieldErrors, isApiError } from "../../../services/http/errors";
+import type { CardOrder, VirtualCard } from "../../../types/domain";
+import { useCardPricing, useCards, useCreateOrder, useOrderStatus, useSimulatePayOrder } from "../hooks/useCards";
+
+const STATUS_TONE: Record<string, "info" | "success" | "warning" | "danger" | "neutral"> = {
+  waiting: "info",
+  paid: "info",
+  processing: "info",
+  completed: "success",
+  failed: "danger",
+  expired: "danger",
+  underpaid: "warning",
+  pending: "info",
+};
+
+export function OrderPanel() {
+  const pricing = useCardPricing();
+  const cards = useCards();
+  const createOrder = useCreateOrder();
+  const simulatePay = useSimulatePayOrder();
+  const [order, setOrder] = useState<CardOrder | null>(null);
+  const [target, setTarget] = useState<string>("new");
+  const [amount, setAmount] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const orderStatus = useOrderStatus(order?.id ?? null);
+
+  if (pricing.isPending || cards.isPending) {
+    return <LoadingState label="Loading card prices…" />;
+  }
+  if (pricing.isError || cards.isError) {
+    return (
+      <ErrorState
+        error={pricing.error ?? cards.error}
+        onRetry={() => {
+          if (pricing.isError) void pricing.refetch();
+          if (cards.isError) void cards.refetch();
+        }}
+      />
+    );
+  }
+
+  const price = pricing.data!;
+  const cardList: VirtualCard[] = cards.data ?? [];
+  const isTopup = target !== "new";
+  const minMinor = isTopup ? price.topupMinMinor : price.cardIssueMinor;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setLocalError(null);
+    const amountMinor = parseMoneyToMinor(amount);
+    if (amountMinor === null) {
+      setLocalError("Enter an amount in USD greater than 0 (for example 15.00).");
+      return;
+    }
+    if (amountMinor < minMinor) {
+      setLocalError(`Minimum for ${isTopup ? "a top-up" : "a new card"} is ${formatMinor(minMinor)}.`);
+      return;
+    }
+
+    try {
+      const created = await createOrder.mutateAsync({
+        amountMinor,
+        ...(isTopup ? { cardId: target } : {}),
+      });
+      setOrder(created);
+    } catch {
+      // Shown below from mutation state.
+    }
+  };
+
+  const createErrors = fieldErrors(createOrder.error);
+  const createMessage =
+    localError ??
+    (createOrder.error
+      ? isApiError(createOrder.error) && createOrder.error.details.length === 0
+        ? createOrder.error.message
+        : isApiError(createOrder.error)
+          ? Object.values(createErrors)[0] ?? createOrder.error.message
+          : String(createOrder.error)
+      : null);
+
+  const currentStatus = orderStatus.data?.status ?? order?.status ?? null;
+  const isOpen = currentStatus !== "completed" && currentStatus !== "failed" &&
+    currentStatus !== "expired" && currentStatus !== "underpaid";
+
+  return (
+    <Panel>
+      <h2 className="text-lg font-semibold text-slate-900">Order a guard card</h2>
+      <p className="mt-1 text-sm text-slate-600">
+        Cards are issued frozen. You pay for the card and any top-ups yourself.
+      </p>
+
+      <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm">
+        <p className="font-semibold text-slate-800">Price before ordering</p>
+        <dl className="mt-2 grid grid-cols-1 gap-1 text-slate-700 sm:grid-cols-2">
+          <div><dt className="inline text-slate-500">New online card: </dt><dd className="inline font-semibold">{formatMinor(price.cardIssueMinor)}</dd></div>
+          <div><dt className="inline text-slate-500">Top-up fee: </dt><dd className="inline font-semibold">{price.topupFeePercent}% + {formatMinor(price.topupFixedFeeMinor)}</dd></div>
+          <div><dt className="inline text-slate-500">Minimum top-up: </dt><dd className="inline font-semibold">{formatMinor(price.topupMinMinor)}</dd></div>
+        </dl>
+      </div>
+
+      <div className="mt-4">
+        <Alert tone="warning" title="Before you load money">
+          <p>
+            Loading money onto a card costs real money{env.demoMode ? " outside this demo" : ""} and
+            may not be refundable. Start with the smallest amount you need.
+          </p>
+        </Alert>
+      </div>
+
+      <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
+        <div>
+          <Label htmlFor="order-target">What do you need?</Label>
+          <Select id="order-target" value={target} onChange={(e) => setTarget(e.target.value)}>
+            <option value="new">Buy a new frozen card</option>
+            {cardList.map((card) => (
+              <option key={card.id} value={card.id}>
+                Top up {card.last4 ? `•••• ${card.last4}` : card.id} ({formatMinor(card.balanceMinor ?? 0)})
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div>
+          <Label htmlFor="order-amount">
+            {isTopup ? "Top-up amount (USD)" : "Amount to load onto the card (USD)"}
+          </Label>
+          <Input
+            id="order-amount"
+            type="text"
+            inputMode="decimal"
+            value={amount}
+            placeholder={formatDecimalUSD(minMinor)}
+            onChange={(e) => setAmount(e.target.value)}
+            aria-invalid={Boolean(createMessage)}
+          />
+          <p className="mt-1 text-xs text-slate-500">Minimum: {formatMinor(minMinor)}. Fees are added by the provider.</p>
+          <FieldError message={createMessage ?? createErrors.amount_minor} />
+        </div>
+
+        <Button type="submit" disabled={createOrder.isPending}>
+          {createOrder.isPending ? "Creating order…" : isTopup ? "Create top-up order" : "Create card order"}
+        </Button>
+      </form>
+
+      {order && (
+        <div className="mt-6 border-t border-slate-200 pt-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-semibold text-slate-900">Order {order.id}</h3>
+            {currentStatus && <Badge tone={STATUS_TONE[currentStatus] ?? "neutral"}>{currentStatus}</Badge>}
+          </div>
+
+          {orderStatus.isError && (
+            <div className="mt-3">
+              <ErrorState error={orderStatus.error} onRetry={() => void orderStatus.refetch()} />
+            </div>
+          )}
+
+          {order.payAmount && (
+            <p className="mt-2 text-sm text-slate-700">
+              Amount to pay: <strong>{order.payAmount} {order.payCurrency ?? "USDC"}</strong>
+              {order.payNetwork ? ` on ${order.payNetwork}` : ""}
+            </p>
+          )}
+          {order.expiresAt && (
+            <p className="mt-1 text-xs text-slate-500">Expires: {new Date(order.expiresAt).toLocaleString()}</p>
+          )}
+
+          {!env.demoMode && !isOpen && orderStatus.data?.cardId && (
+            <p className="mt-2 text-sm font-medium text-emerald-700">
+              Card ready: {orderStatus.data.cardId}
+            </p>
+          )}
+
+          {/* Hidden in demo mode so nobody can send real money. */}
+          {!env.demoMode && (order.checkoutUrl || order.payAddress) && isOpen && (
+            <div className="mt-4 space-y-2 rounded-xl border border-slate-200 p-4 text-sm">
+              {order.checkoutUrl && (
+                <a
+                  href={order.checkoutUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block font-semibold text-indigo-700 hover:underline"
+                >
+                  Open checkout →
+                </a>
+              )}
+              {order.payAddress && (
+                <p className="break-all text-slate-700">
+                  Deposit address: <code className="rounded bg-slate-100 px-1 py-0.5">{order.payAddress}</code>
+                </p>
+              )}
+            </div>
+          )}
+
+          {isOpen && (
+            <p className="mt-3 text-xs text-slate-500">
+              Checking order status every 5 seconds; polling stops when the order completes or ends.
+            </p>
+          )}
+
+          {env.demoMode && isOpen && (
+            <div className="mt-4">
+              <Button
+                variant="secondary"
+                onClick={() => void simulatePay.mutateAsync(order.id).catch(() => undefined)}
+                disabled={simulatePay.isPending}
+              >
+                {simulatePay.isPending ? "Simulating…" : "Simulate payment"}
+              </Button>
+              {simulatePay.isError && (
+                <div className="mt-2">
+                  <ErrorState error={simulatePay.error} />
+                </div>
+              )}
+            </div>
+          )}
+
+          {!isOpen && currentStatus === "completed" && (
+            <div className="mt-4">
+              <Alert tone="success" title="Payment received">
+                <p>
+                  {orderStatus.data?.cardId
+                    ? `Card ${orderStatus.data.cardId} is ready and starts frozen.`
+                    : "Your card is being prepared and starts frozen."}
+                </p>
+              </Alert>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!order && cardList.length === 0 && (
+        <div className="mt-5">
+          <EmptyState title="No cards yet">
+            <p>Your first order will create a frozen guard card once payment completes.</p>
+          </EmptyState>
+        </div>
+      )}
+    </Panel>
+  );
+}
