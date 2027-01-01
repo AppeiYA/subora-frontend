@@ -7,7 +7,7 @@ import type {
   CreateSubscriptionInput,
   Subscription,
 } from "../types/domain";
-import { http } from "./http/client";
+import { http, toItems } from "./http/client";
 
 export interface SubscriptionsService {
   list(): Promise<Subscription[]>;
@@ -43,8 +43,8 @@ function toDto(input: CreateSubscriptionInput): CreateSubscriptionDto {
 
 export const liveSubscriptionsService: SubscriptionsService = {
   async list() {
-    const dto = await http.get<ListDto<SubscriptionDto>>("/subscriptions");
-    return (dto.items ?? []).map(toSubscription);
+    const dto = await http.get<ListDto<SubscriptionDto> | SubscriptionDto[]>("/subscriptions");
+    return toItems(dto).map(toSubscription);
   },
 
   async create(input) {

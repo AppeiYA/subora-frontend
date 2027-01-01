@@ -22,7 +22,7 @@ import type {
   SandboxTransactionResult,
   VirtualCard,
 } from "../types/domain";
-import { http } from "./http/client";
+import { http, toItems } from "./http/client";
 
 export interface CardsService {
   getPricing(): Promise<CardPricing>;
@@ -123,8 +123,8 @@ export const liveCardsService: CardsService = {
   },
 
   async listCards() {
-    const dto = await http.get<ListDto<CardDto>>("/cards");
-    return (dto.items ?? []).map(toCard);
+    const dto = await http.get<ListDto<CardDto> | CardDto[]>("/cards");
+    return toItems(dto).map(toCard);
   },
 
   async getCard(cardId) {
@@ -149,8 +149,10 @@ export const liveCardsService: CardsService = {
   },
 
   async listTransactions(cardId) {
-    const dto = await http.get<ListDto<TransactionDto>>(`/cards/${idPath(cardId)}/transactions`);
-    return (dto.items ?? []).map(toTransaction);
+    const dto = await http.get<ListDto<TransactionDto> | TransactionDto[]>(
+      `/cards/${idPath(cardId)}/transactions`,
+    );
+    return toItems(dto).map(toTransaction);
   },
 
   async simulatePayOrder(orderId) {
