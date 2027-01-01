@@ -16,8 +16,18 @@ function fillLogin(email: string, password: string) {
 }
 
 describe("auth flows", () => {
-  it("sends a visitor without a session to the login page", async () => {
+  it("shows the landing page to a visitor without a session", async () => {
     renderApp("/");
+    expect(
+      await screen.findByRole("heading", {
+        name: "Guard your free trials with a card you control.",
+      }),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Create a free account" }).length).toBeGreaterThan(0);
+  });
+
+  it("sends a visitor without a session from a private page to the login page", async () => {
+    renderApp("/dashboard");
     expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Create an account" })).toBeTruthy();
   });
@@ -114,7 +124,7 @@ describe("auth flows", () => {
       accessToken: "mock.access.usr_mock_demo.1",
       refreshToken: "mock.refresh.usr_mock_demo.1",
     });
-    renderApp("/");
+    renderApp("/dashboard");
 
     expect(await screen.findByRole("heading", { name: "Hi, Demo User" })).toBeTruthy();
     expect(screen.getByText(/Backend unavailable/)).toBeTruthy();

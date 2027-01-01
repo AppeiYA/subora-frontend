@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { EmptyState, ErrorState, LoadingState } from "../../../components/States";
+import { useToast } from "../../../components/Toast";
 import { Alert, Badge, Label, PageHeader, Panel, Select } from "../../../components/ui";
 import { useCards } from "../../cards/hooks/useCards";
 import { formatCalendarDate } from "../../../lib/dates";
@@ -13,6 +14,7 @@ export function SubscriptionsPage() {
   const subscriptions = useSubscriptions();
   const cards = useCards();
   const assignCard = useAssignCard();
+  const toast = useToast();
   const [pendingSubId, setPendingSubId] = useState<string | null>(null);
 
   if (subscriptions.isPending || cards.isPending) {
@@ -38,6 +40,11 @@ export function SubscriptionsPage() {
     setPendingSubId(subscriptionId);
     try {
       await assignCard.mutateAsync({ subscriptionId, cardId });
+      toast({
+        tone: "success",
+        title: "Guard card linked",
+        message: "This subscription now uses the selected card.",
+      });
     } catch {
       // Shown inline below.
     } finally {
@@ -56,7 +63,7 @@ export function SubscriptionsPage() {
         <div className="space-y-4 lg:col-span-3">
           <Panel>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold text-slate-900">
+              <h2 className="text-lg font-semibold text-slate-100">
                 Your subscriptions ({items.length})
               </h2>
               {items.length > 0 && (
@@ -73,7 +80,7 @@ export function SubscriptionsPage() {
                 </EmptyState>
               </div>
             ) : (
-              <ul className="mt-4 divide-y divide-slate-100">
+              <ul className="mt-4 divide-y divide-white/10">
                 {items.map((sub) => {
                   const selectedCard = cardList.find((card) => card.id === sub.cardId);
                   const assignFailed =
@@ -84,12 +91,12 @@ export function SubscriptionsPage() {
                         <div className="flex min-w-0 items-start gap-3">
                           <span
                             aria-hidden="true"
-                            className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-sm font-bold text-indigo-700 ring-1 ring-indigo-100"
+                            className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-400/10 text-sm font-bold text-emerald-400 ring-1 ring-emerald-400/20"
                           >
                             {sub.name.trim().charAt(0).toUpperCase() || "S"}
                           </span>
                           <div className="min-w-0">
-                            <p className="truncate font-semibold text-slate-900">{sub.name}</p>
+                            <p className="truncate font-semibold text-slate-100">{sub.name}</p>
                             <div className="mt-1 flex flex-wrap gap-1.5">
                               <Badge tone={sub.status === "active" ? "success" : "neutral"}>
                                 {sub.status}
@@ -98,7 +105,7 @@ export function SubscriptionsPage() {
                             </div>
                           </div>
                         </div>
-                        <p className="text-right font-semibold text-slate-900">
+                        <p className="text-right font-semibold text-slate-100">
                           {formatMinor(sub.amountMinor)}
                           <span className="block text-xs font-normal text-slate-500">
                             {sub.isTrial ? "after trial · " : ""}
@@ -107,7 +114,7 @@ export function SubscriptionsPage() {
                         </p>
                       </div>
 
-                      <p className="mt-3 text-xs text-slate-600">
+                      <p className="mt-3 text-xs text-slate-400">
                         {sub.isTrial ? "Price after trial on " : "Next billing date: "}
                         {formatCalendarDate(sub.nextBillingDate)}
                       </p>

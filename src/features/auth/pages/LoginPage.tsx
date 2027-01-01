@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useFallbackActive } from "../../../app/useFallback";
 import { FallbackBanner } from "../../../components/FallbackBanner";
+import { useToast } from "../../../components/Toast";
 import { Alert, BrandMark, Button, FieldError, Input, Label, Panel } from "../../../components/ui";
 import { env } from "../../../lib/env";
 import { isValidEmail } from "../../../lib/validation";
@@ -13,12 +14,13 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const login = useLogin();
+  const toast = useToast();
   const fallbackActive = useFallbackActive();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localErrors, setLocalErrors] = useState<{ email?: string; password?: string }>({});
 
-  const from = (location.state as { from?: string } | null)?.from ?? "/";
+  const from = (location.state as { from?: string } | null)?.from ?? "/dashboard";
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -30,6 +32,7 @@ export function LoginPage() {
 
     try {
       await login.mutateAsync({ email, password });
+      toast({ tone: "success", title: "Signed in", message: "Welcome back." });
       navigate(from, { replace: true });
     } catch {
       // Error is rendered below from the mutation state.
@@ -41,25 +44,25 @@ export function LoginPage() {
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-8 sm:py-14">
       {env.demoMode && (
-        <div className="mb-4 rounded-xl bg-amber-400 px-4 py-2 text-center text-sm font-semibold text-amber-950">
+        <div className="mb-4 rounded-xl bg-amber-400 px-4 py-2 text-center text-sm font-semibold text-amber-100">
           Demo: no real money
         </div>
       )}
 
       <div className="mb-6 flex flex-col items-center text-center">
         <BrandMark size="lg" />
-        <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-900">Subora</h1>
-        <p className="mt-1 text-sm text-slate-600">Guard your free trials with a virtual card.</p>
+        <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-100">Subora</h1>
+        <p className="mt-1 text-sm text-slate-400">Guard your free trials with a virtual card.</p>
       </div>
 
       {fallbackActive && (
-        <div className="mb-4 overflow-hidden rounded-xl border border-amber-300">
+        <div className="mb-4 overflow-hidden rounded-xl border border-amber-400/40">
           <FallbackBanner />
         </div>
       )}
 
-      <Panel className="shadow-xl shadow-slate-200/70">
-        <h2 className="text-xl font-semibold text-slate-900">Log in</h2>
+      <Panel className="shadow-xl shadow-black/30">
+        <h2 className="text-xl font-semibold text-slate-100">Log in</h2>
         <p className="mt-1 text-sm text-slate-500">Welcome back. Enter your details to continue.</p>
 
         {fallbackActive && (
@@ -118,9 +121,9 @@ export function LoginPage() {
           </Button>
         </form>
 
-        <p className="mt-5 text-center text-sm text-slate-600">
+        <p className="mt-5 text-center text-sm text-slate-400">
           New here?{" "}
-          <Link to="/register" className="font-semibold text-indigo-700 hover:underline">
+          <Link to="/register" className="font-semibold text-emerald-400 hover:underline">
             Create an account
           </Link>
         </p>

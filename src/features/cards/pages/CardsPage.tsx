@@ -34,7 +34,7 @@ export function CardsPage() {
 
         <div className="space-y-4 lg:col-span-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold text-slate-900">Your cards</h2>
+            <h2 className="text-lg font-semibold text-slate-100">Your cards</h2>
             {cards.data && cards.data.length > 0 && (
               <span className="text-xs font-medium text-slate-500">
                 {cards.data.length} {cards.data.length === 1 ? "card" : "cards"}

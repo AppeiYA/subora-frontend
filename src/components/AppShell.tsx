@@ -31,7 +31,7 @@ function CardIcon() {
 }
 
 const NAV = [
-  { to: "/", label: "Dashboard", end: true, icon: DashboardIcon },
+  { to: "/dashboard", label: "Dashboard", end: true, icon: DashboardIcon },
   { to: "/subscriptions", label: "Subscriptions", end: false, icon: SubscriptionsIcon },
   { to: "/cards", label: "Guard card", end: false, icon: CardIcon },
 ];
@@ -55,14 +55,14 @@ export function AppShell({ userName, children }: { userName: string; children: R
       )}
       <FallbackBanner />
 
-      <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#05080f]/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <NavLink to="/" className="flex items-center gap-2.5 rounded-xl">
+          <NavLink to="/dashboard" className="flex items-center gap-2.5 rounded-xl">
             <BrandMark />
-            <span className="text-lg font-bold tracking-tight text-slate-900">Subora</span>
+            <span className="text-lg font-bold tracking-tight text-slate-50">Subora</span>
           </NavLink>
 
-          <nav aria-label="Main" className="hidden items-center gap-1 rounded-xl bg-slate-100/80 p-1 sm:flex">
+          <nav aria-label="Main" className="hidden items-center gap-1 rounded-xl bg-white/5 p-1 ring-1 ring-white/10 sm:flex">
             {NAV.map((item) => {
               const Icon = item.icon;
               return (
@@ -73,8 +73,8 @@ export function AppShell({ userName, children }: { userName: string; children: R
                   className={({ isActive }) =>
                     `flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition ${
                       isActive
-                        ? "bg-white text-indigo-700 shadow-sm"
-                        : "text-slate-600 hover:bg-white/60 hover:text-slate-900"
+                        ? "bg-emerald-400/15 text-emerald-300 ring-1 ring-emerald-400/25"
+                        : "text-slate-400 hover:bg-white/5 hover:text-slate-100"
                     }`
                   }
                 >
@@ -89,11 +89,11 @@ export function AppShell({ userName, children }: { userName: string; children: R
             <div className="hidden items-center gap-2 md:flex">
               <span
                 aria-hidden="true"
-                className="grid h-8 w-8 place-items-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700"
+                className="grid h-8 w-8 place-items-center rounded-full bg-emerald-400/15 text-sm font-bold text-emerald-300 ring-1 ring-emerald-400/25"
               >
                 {initial}
               </span>
-              <span className="max-w-40 truncate text-sm font-medium text-slate-700">{userName}</span>
+              <span className="max-w-40 truncate text-sm font-medium text-slate-300">{userName}</span>
             </div>
             <Button
               variant="ghost"
@@ -110,8 +110,8 @@ export function AppShell({ userName, children }: { userName: string; children: R
       <main className="mx-auto w-full max-w-6xl px-4 py-6 pb-28 sm:px-6 sm:py-8 sm:pb-16">
         {children}
 
-        <footer className="mt-12 rounded-2xl border border-slate-200/80 bg-white/70 p-5 text-xs leading-relaxed text-slate-500">
-          <p className="font-semibold text-slate-700">Honest limits</p>
+        <footer className="mt-12 rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-xs leading-relaxed text-slate-500">
+          <p className="font-semibold text-slate-300">Honest limits</p>
           <p className="mt-1">
             Subora does not cancel subscriptions for you. A frozen guard card is meant to stop
             charges, but that behaviour is not yet tested against real providers — do not rely on it
@@ -122,7 +122,7 @@ export function AppShell({ userName, children }: { userName: string; children: R
 
       <nav
         aria-label="Main mobile"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#05080f]/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl sm:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-3">
           {NAV.map((item) => {
@@ -134,7 +134,7 @@ export function AppShell({ userName, children }: { userName: string; children: R
                 end={item.end}
                 className={({ isActive }) =>
                   `flex flex-col items-center gap-1 px-2 py-2.5 text-[11px] font-medium transition ${
-                    isActive ? "text-indigo-700" : "text-slate-500 hover:text-slate-800"
+                    isActive ? "text-emerald-300" : "text-slate-500 hover:text-slate-200"
                   }`
                 }
               >
