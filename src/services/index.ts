@@ -6,6 +6,7 @@ import { cardsMockService, getMockLinkedCard, isMockCard, setMockLinkedCard } fr
 import { liveCardsService } from "./cards.service";
 import { withFallback } from "./fallback";
 import { ApiError } from "./http/errors";
+import type { CardsService } from "./cards.service";
 import { liveSubscriptionsService, type SubscriptionsService } from "./subscriptions.service";
 import { mockSubscriptionsService } from "./subscriptions.mock";
 
@@ -32,24 +33,41 @@ export function withMockCardLinks(base: SubscriptionsService): SubscriptionsServ
   };
 }
 
-const fallback = env.fallbackEnabled;
+const fallbackAllowed = () => env.allowMocks && env.fallbackEnabled;
 
 /**
- * Services are selected exactly once here; screens never know which one is
- * active. With fallback enabled (the default), live services switch the whole
- * app to the in-memory mocks when the backend is unreachable or returns 5xx.
+ * Screens never know which service is active. Mocks and mock fallback work
+ * only in demo, staging and test mode (see env.allowMocks). On a live
+ * production backend the live services are used and errors are shown as-is.
  */
-export const authService = withFallback(liveAuthService, mockAuthService, "auth", fallback);
+export const authService = withFallback(
+  liveAuthService,
+  mockAuthService,
+  "auth",
+  fallbackAllowed,
+);
 
-export const cardsService = env.mockCards
-  ? cardsMockService
-  : withFallback(liveCardsService, cardsMockService, "cards", fallback);
+const cardsBase = withFallback(
+  liveCardsService,
+  cardsMockService,
+  "cards",
+  fallbackAllowed,
+);
+
+/** Uses the card mock directly when VITE_MOCK_CARDS=true and mocks are allowed. */
+export const cardsService: CardsService = new Proxy(cardsBase, {
+  get(target, property) {
+    const source = env.mockCards ? cardsMockService : target;
+    const member: unknown = Reflect.get(source, property, source);
+    return typeof member === "function" ? member.bind(source) : member;
+  },
+});
 
 const subscriptionsBase = withFallback(
   liveSubscriptionsService,
   mockSubscriptionsService,
   "subscriptions",
-  fallback,
+  fallbackAllowed,
 );
 
 export const subscriptionsService = withMockCardLinks(subscriptionsBase);

@@ -51,7 +51,7 @@ cp .env.example .env
 | `VITE_API_URL` | Backend origin, e.g. `http://localhost:8080`. `/api/v1` is appended automatically (unless already present). |
 | `VITE_DEMO_MODE` | `true` in local development shows the "Demo: no real money" banner, **Simulate payment** and **Simulate purchase** buttons, and hides `pay_address` and checkout links. Always compiled out of production builds. |
 | `VITE_MOCK_CARDS` | `true` uses the typed in-memory `cards.mock.ts` implementation instead of the live card API. Subscriptions still use the live API. |
-| `VITE_MOCK_FALLBACK` | `true` (default) switches the whole app to in-memory demo data when the backend is unreachable or returns 5xx. Set to `false` to always show live errors. |
+| `VITE_MOCK_FALLBACK` | `true` (default in demo/staging) switches the whole app to in-memory demo data when the backend is unreachable or returns 5xx. Set to `false` to always show live errors. Mocks and fallback are disabled on a live production backend. |
 | `VITE_STAGING` | `true` marks the backend as staging. Localhost and URLs with `staging` or `test` in the host count as staging too. Staging, demo and fallback mode show **Simulate payment** and test-address notes. A live production backend hides them and shows real payment copy only. |
 
 `.env` is gitignored. Do not put secrets in `VITE_*` variables — Vite embeds all of them in the

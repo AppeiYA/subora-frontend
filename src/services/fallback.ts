@@ -69,9 +69,10 @@ export function withFallback<T extends object>(
   live: T,
   mock: T,
   service: ServiceName,
-  enabled = true,
+  enabled: boolean | (() => boolean) = true,
 ): T {
-  if (!enabled) return live;
+  if (typeof enabled === "boolean" && !enabled) return live;
+  const isEnabled = () => (typeof enabled === "function" ? enabled() : enabled);
 
   return new Proxy(live, {
     get(target, property, receiver) {
@@ -85,6 +86,7 @@ export function withFallback<T extends object>(
       const mockFn = mockMember as AnyFunction;
 
       return (...args: unknown[]) => {
+        if (!isEnabled()) return liveFn.apply(target, args);
         const runMock = () => mockFn.apply(mock, args);
         if (activeService !== null) return runMock();
 
