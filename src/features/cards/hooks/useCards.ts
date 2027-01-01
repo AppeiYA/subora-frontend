@@ -46,6 +46,7 @@ export const useOrderStatus = (orderId: string | null) => {
   useEffect(() => {
     if (status && TERMINAL_ORDER_STATUSES.includes(status)) {
       void queryClient.invalidateQueries({ queryKey: cardKeys.all });
+      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.all });
     }
   }, [status, queryClient]);
 
@@ -73,14 +74,14 @@ export const useCardTransactions = (cardId: string | null) =>
     enabled: Boolean(cardId),
   });
 
-export const useSimulatePayOrder = () => {
+export const useSimulatePayment = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (orderId: string) => cardsService.simulatePayOrder(orderId),
+    mutationFn: (orderId: string) => cardsService.simulatePayment(orderId),
     onSuccess: (_result, orderId) => {
+      // Refetch the order now. Polling keeps going until the status is final,
+      // and the status hook refreshes cards and subscriptions on a final status.
       void queryClient.invalidateQueries({ queryKey: cardKeys.order(orderId) });
-      void queryClient.invalidateQueries({ queryKey: cardKeys.all });
-      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.all });
     },
   });
 };

@@ -12,7 +12,7 @@ import {
   useCards,
   useCreateOrder,
   useOrderStatus,
-  useSimulatePayOrder,
+  useSimulatePayment,
 } from "../hooks/useCards";
 
 const STATUS_TONE: Record<string, "info" | "success" | "warning" | "danger" | "neutral"> = {
@@ -30,7 +30,7 @@ export function OrderPanel() {
   const pricing = useCardPricing();
   const cards = useCards();
   const createOrder = useCreateOrder();
-  const simulatePay = useSimulatePayOrder();
+  const simulatePay = useSimulatePayment();
   const fallbackActive = useFallbackActive();
   const toast = useToast();
   const [order, setOrder] = useState<CardOrder | null>(null);
@@ -80,7 +80,6 @@ export function OrderPanel() {
   const cardList: VirtualCard[] = cards.data ?? [];
   const isTopup = target !== "new";
   const minMinor = isTopup ? price.topupMinMinor : price.cardIssueMinor;
-  const mockMoney = env.demoMode || fallbackActive;
   // Test tools and test-address notes belong to demo, staging and test mode only.
   const testTools = env.demoMode || env.mockCards || env.staging || fallbackActive;
 
@@ -160,7 +159,7 @@ export function OrderPanel() {
 
       <div className="mt-4">
         <Alert tone="warning" title="Before you load money">
-          {mockMoney ? (
+          {env.demoMode || fallbackActive ? (
             <p>
               This is a demo with test money only. Loading money onto a live card costs real money
               and may not be refundable.
@@ -252,14 +251,14 @@ export function OrderPanel() {
             </p>
           )}
 
-          {!mockMoney && !isOpen && orderStatus.data?.cardId && (
+          {testTools && !isOpen && orderStatus.data?.cardId && (
             <p className="mt-2 break-all text-sm font-medium text-emerald-400">
               Card ready: {orderStatus.data.cardId}
             </p>
           )}
 
-          {/* Hidden in demo and fallback mode so nobody can send real money. */}
-          {!mockMoney && (order.checkoutUrl || order.payAddress) && isOpen && (
+          {/* Hidden in demo mode so nobody can send real money. */}
+          {!env.demoMode && (order.checkoutUrl || order.payAddress) && isOpen && (
             <div className="mt-4 space-y-2 rounded-xl border border-white/10 p-4 text-sm">
               {order.checkoutUrl && (
                 <a
