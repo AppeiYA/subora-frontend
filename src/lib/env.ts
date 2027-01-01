@@ -23,8 +23,8 @@ function looksLikeStaging(url: string): boolean {
 }
 
 /**
- * Mocks (mock services and mock fallback) are for demo, staging and test mode only.
- * A live production build never uses them, even if a mock flag is set.
+ * Card mocks are for demo, staging and test mode only.
+ * A live production build never uses them, even if VITE_MOCK_CARDS is set.
  */
 function allowsMocks(): boolean {
   return __DEMO_MODE__ || readStaging();
@@ -44,16 +44,12 @@ export const env = {
   get staging(): boolean {
     return readStaging();
   },
-  /** True only when mock services and fallback are allowed (demo, staging, test). */
+  /** True only when card mocks are allowed (demo, staging, test). */
   get allowMocks(): boolean {
     return allowsMocks();
   },
   /** Use the in-memory card mock. Ignored on a live production backend. */
   get mockCards(): boolean {
     return import.meta.env.VITE_MOCK_CARDS === "true" && allowsMocks();
-  },
-  /** Fall back to in-memory demo data when the backend is down. Off on live production. */
-  get fallbackEnabled(): boolean {
-    return import.meta.env.VITE_MOCK_FALLBACK !== "false" && allowsMocks();
   },
 } as const;

@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import { useFallbackActive } from "../../../app/useFallback";
 import { ErrorState, LoadingState } from "../../../components/States";
 import { useToast } from "../../../components/Toast";
 import { Alert, Badge, Button, FieldError, Input, Label, Panel, Select } from "../../../components/ui";
@@ -39,7 +38,6 @@ export function CardItem({ card }: { card: VirtualCard }) {
   const codes = useCardCodes(card.id);
   const transactions = useCardTransactions(card.id);
   const simulatePurchase = useSimulatePurchase();
-  const fallbackActive = useFallbackActive();
   const toast = useToast();
 
   const [showUnfreezeWarning, setShowUnfreezeWarning] = useState(false);
@@ -50,7 +48,7 @@ export function CardItem({ card }: { card: VirtualCard }) {
 
   const statusMutation = freeze.isPending ? freeze : unfreeze.isPending ? unfreeze : null;
   const statusError = freeze.isError ? freeze.error : unfreeze.isError ? unfreeze.error : null;
-  const showSimulate = env.demoMode || fallbackActive;
+  const showSimulate = env.demoMode || env.mockCards;
   const terminal = card.status === "pending" || card.status === "failed" || card.status === "closed";
   const cardLabel = card.last4 ? `•••• ${card.last4}` : card.id;
 
@@ -319,7 +317,7 @@ export function CardItem({ card }: { card: VirtualCard }) {
           className="mt-5 rounded-xl border border-dashed border-amber-400/40 bg-amber-400/10 p-4"
         >
           <p className="text-sm font-semibold text-amber-100">
-            {fallbackActive ? "Simulate purchase (fallback demo)" : "Simulate purchase (demo only)"}
+            {env.demoMode ? "Simulate purchase (demo only)" : "Simulate purchase (test cards only)"}
           </p>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
             <div>

@@ -1,15 +1,20 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { activateFallback, isFallbackActive, resetFallback } from "../src/services/fallback";
+import { describe, expect, it, vi } from "vitest";
 import { saveTokens } from "../src/services/http/session";
 import { ok, renderApp, stubFetch } from "./helpers";
 
-function signInToFallback() {
-  activateFallback("cards");
-  saveTokens({
-    accessToken: "mock.access.usr_mock_demo.1",
-    refreshToken: "mock.refresh.usr_mock_demo.1",
+const OPEN_ORDER_KEY = "subora.open_order_id";
+
+function enableMockCards() {
+  vi.stubEnv("VITE_MOCK_CARDS", "true");
+  vi.stubEnv("VITE_STAGING", "true");
+  stubFetch((url) => {
+    if (url.endsWith("/auth/me")) {
+      return ok({ id: "usr_live", name: "Live User", email: "live@example.com" });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
   });
+  saveTokens({ accessToken: "live-access", refreshToken: "live-refresh" });
 }
 
 function cardPanel(label: string): HTMLElement {
@@ -18,14 +23,6 @@ function cardPanel(label: string): HTMLElement {
   if (!panel) throw new Error(`No card panel found for ${label}`);
   return panel;
 }
-
-beforeEach(() => {
-  signInToFallback();
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 function stubLiveCards(opts: { paid: () => boolean; orderId: string; onPay?: () => void }) {
   return stubFetch((url, init) => {
@@ -77,8 +74,15 @@ async function startOrder() {
   expect(await screen.findByText(/Deposit address/)).toBeTruthy();
 }
 
+function signInLiveStaging() {
+  vi.stubEnv("VITE_MOCK_CARDS", "false");
+  vi.stubEnv("VITE_STAGING", "true");
+  saveTokens({ accessToken: "live-access", refreshToken: "live-refresh" });
+}
+
 describe("guard card flows", () => {
   it("orders a new card and issues it frozen after a simulated payment", async () => {
+    enableMockCards();
     renderApp("/cards");
 
     expect(await screen.findByRole("heading", { level: 3, name: "Guard card •••• 1480" })).toBeTruthy();
@@ -88,6 +92,7 @@ describe("guard card flows", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create card order" }));
 
     expect(await screen.findByText(/Order cord_demo_/)).toBeTruthy();
+    expect(localStorage.getItem(OPEN_ORDER_KEY)).toMatch(/^cord_demo_/);
     fireEvent.click(screen.getByRole("button", { name: "Simulate payment" }));
 
     expect(await screen.findByText("Payment received")).toBeTruthy();
@@ -95,9 +100,11 @@ describe("guard card flows", () => {
       await screen.findByRole("heading", { level: 3, name: "Guard card •••• 1001" }),
     ).toBeTruthy();
     expect(within(cardPanel("•••• 1001")).getByText("$15.00")).toBeTruthy();
+    await waitFor(() => expect(localStorage.getItem(OPEN_ORDER_KEY)).toBeNull());
   });
 
   it("warns before unfreezing and blocks a purchase while the card is frozen", async () => {
+    enableMockCards();
     renderApp("/cards");
     await screen.findByRole("heading", { level: 3, name: "Guard card •••• 1480" });
 
@@ -142,6 +149,7 @@ describe("guard card flows", () => {
   });
 
   it("reveals card details on request and hides them again", async () => {
+    enableMockCards();
     renderApp("/cards");
     await screen.findByRole("heading", { level: 3, name: "Guard card •••• 1480" });
 
@@ -157,9 +165,7 @@ describe("guard card flows", () => {
   });
 
   it("lets a live staging order finish with a simulated test payment", async () => {
-    resetFallback();
-    vi.stubEnv("VITE_STAGING", "true");
-    saveTokens({ accessToken: "live-access", refreshToken: "live-refresh" });
+    signInLiveStaging();
     let paid = false;
     const fetchMock = stubLiveCards({
       orderId: "ord_stage_1",
@@ -175,14 +181,13 @@ describe("guard card flows", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Simulate payment" }));
 
     expect(await screen.findByText("Payment received")).toBeTruthy();
-    expect(isFallbackActive()).toBe(false);
     expect(
       fetchMock.mock.calls.some(([input]) => String(input).endsWith("/dev/cards/orders/ord_stage_1/pay")),
     ).toBe(true);
   });
 
   it("hides test tools and test-address notes on a live production backend", async () => {
-    resetFallback();
+    vi.stubEnv("VITE_MOCK_CARDS", "false");
     vi.stubEnv("VITE_STAGING", "false");
     vi.stubEnv("VITE_API_URL", "https://api.subora.example");
     saveTokens({ accessToken: "live-access", refreshToken: "live-refresh" });
@@ -197,7 +202,72 @@ describe("guard card flows", () => {
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/dev/"))).toBe(false);
   });
 
+  it("resumes polling for a saved open order after reload and clears it on finish", async () => {
+    signInLiveStaging();
+    let completed = false;
+    const fetchMock = stubFetch((url, init) => {
+      if (url.endsWith("/auth/me")) {
+        return ok({ id: "usr_live", name: "Live User", email: "live@example.com" });
+      }
+      if (url.endsWith("/cards/pricing")) {
+        return ok({
+          online_card: {
+            card_issue_minor: 1005,
+            topup_fee_percent: "3.8",
+            topup_fixed_fee_minor: 10,
+            topup_min_minor: 500,
+          },
+        });
+      }
+      if (url.endsWith("/cards/orders") && init?.method === "POST") {
+        return ok({
+          id: "ord_resume",
+          status: "waiting",
+          pay_address: "TEST_DEPOSIT_ADDRESS",
+          pay_amount: "15.00",
+          pay_currency: "USDC",
+          pay_network: "Solana",
+        });
+      }
+      if (url.endsWith("/cards/orders/ord_resume")) {
+        return ok({
+          id: "ord_resume",
+          status: completed ? "completed" : "waiting",
+          card_id: completed ? "vcard_resume" : null,
+        });
+      }
+      if (url.endsWith("/cards")) {
+        return ok(
+          completed
+            ? [{ id: "vcard_resume", status: "frozen", last4: "2002", balance_minor: 1500 }]
+            : [],
+        );
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+
+    const first = renderApp("/cards");
+    fireEvent.change(await screen.findByLabelText("Amount to load onto the card (USD)"), {
+      target: { value: "15.00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create card order" }));
+    expect(await screen.findByRole("heading", { name: "Order ord_resume" })).toBeTruthy();
+    expect(localStorage.getItem(OPEN_ORDER_KEY)).toBe("ord_resume");
+    first.unmount();
+
+    // Reload the cards screen with the saved order still in storage.
+    completed = true;
+    renderApp("/cards");
+    expect(await screen.findByRole("heading", { name: "Order ord_resume" })).toBeTruthy();
+    expect(await screen.findByText("Payment received")).toBeTruthy();
+    expect(
+      fetchMock.mock.calls.some(([input]) => String(input).endsWith("/cards/orders/ord_resume")),
+    ).toBe(true);
+    await waitFor(() => expect(localStorage.getItem(OPEN_ORDER_KEY)).toBeNull());
+  });
+
   it("shows verification codes on request", async () => {
+    enableMockCards();
     renderApp("/cards");
     await screen.findByRole("heading", { level: 3, name: "Guard card •••• 1480" });
 

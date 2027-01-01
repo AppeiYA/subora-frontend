@@ -1,13 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useFallbackActive } from "../../../app/useFallback";
-import { FallbackBanner } from "../../../components/FallbackBanner";
 import { useToast } from "../../../components/Toast";
 import { Alert, BrandMark, Button, FieldError, Input, Label, Panel } from "../../../components/ui";
 import { env } from "../../../lib/env";
 import { isValidEmail } from "../../../lib/validation";
 import { fieldErrors, isApiError } from "../../../services/http/errors";
-import { MOCK_DEMO_EMAIL, MOCK_DEMO_PASSWORD } from "../../../services/auth.mock";
 import { useLogin } from "../hooks/useAuth";
 
 export function LoginPage() {
@@ -15,7 +12,6 @@ export function LoginPage() {
   const location = useLocation();
   const login = useLogin();
   const toast = useToast();
-  const fallbackActive = useFallbackActive();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localErrors, setLocalErrors] = useState<{ email?: string; password?: string }>({});
@@ -55,26 +51,9 @@ export function LoginPage() {
         <p className="mt-1 text-sm text-slate-400">Guard your free trials with a virtual card.</p>
       </div>
 
-      {fallbackActive && (
-        <div className="mb-4 overflow-hidden rounded-xl border border-amber-400/40">
-          <FallbackBanner />
-        </div>
-      )}
-
       <Panel className="shadow-xl shadow-black/30">
         <h2 className="text-xl font-semibold text-slate-100">Log in</h2>
         <p className="mt-1 text-sm text-slate-500">Welcome back. Enter your details to continue.</p>
-
-        {fallbackActive && (
-          <div className="mt-4">
-            <Alert tone="warning" title="Demo account">
-              <p>
-                Use <strong>{MOCK_DEMO_EMAIL}</strong> and <strong>{MOCK_DEMO_PASSWORD}</strong>{" "}
-                while the backend is unavailable.
-              </p>
-            </Alert>
-          </div>
-        )}
 
         {login.error && !isApiError(login.error) && (
           <div className="mt-4">

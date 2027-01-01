@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { useFallbackActive } from "../app/useFallback";
 import { useLogout } from "../features/auth/hooks/useAuth";
 import { env } from "../lib/env";
-import { FallbackBanner } from "./FallbackBanner";
 import { Alert, BrandMark, Button } from "./ui";
 
 function DashboardIcon() {
@@ -53,7 +51,6 @@ export function AppShell({ userName, children }: { userName: string; children: R
           Demo: no real money
         </div>
       )}
-      <FallbackBanner />
 
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#05080f]/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
@@ -150,19 +147,7 @@ export function AppShell({ userName, children }: { userName: string; children: R
 }
 
 export function DemoDisclaimer() {
-  const fallbackActive = useFallbackActive();
-  if (!env.demoMode && !fallbackActive) return null;
-
-  if (fallbackActive) {
-    return (
-      <Alert tone="warning" title="Fallback demo data">
-        <p>
-          The backend is not available, so this screen uses in-memory demo data. No real money is
-          used. Payment addresses and checkout links are hidden.
-        </p>
-      </Alert>
-    );
-  }
+  if (!env.demoMode) return null;
 
   return (
     <Alert tone="warning" title="Demo mode">

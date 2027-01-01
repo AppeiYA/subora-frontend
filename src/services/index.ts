@@ -1,14 +1,11 @@
 import { env } from "../lib/env";
 import type { Subscription } from "../types/domain";
 import { liveAuthService } from "./auth.service";
-import { mockAuthService } from "./auth.mock";
 import { cardsMockService, getMockLinkedCard, isMockCard, setMockLinkedCard } from "./cards.mock";
 import { liveCardsService } from "./cards.service";
-import { withFallback } from "./fallback";
 import { ApiError } from "./http/errors";
 import type { CardsService } from "./cards.service";
 import { liveSubscriptionsService, type SubscriptionsService } from "./subscriptions.service";
-import { mockSubscriptionsService } from "./subscriptions.mock";
 
 /** When card endpoints are mocked, card linking to a mock card stays in memory too. */
 export function withMockCardLinks(base: SubscriptionsService): SubscriptionsService {
@@ -33,29 +30,11 @@ export function withMockCardLinks(base: SubscriptionsService): SubscriptionsServ
   };
 }
 
-const fallbackAllowed = () => env.allowMocks && env.fallbackEnabled;
-
-/**
- * Screens never know which service is active. Mocks and mock fallback work
- * only in demo, staging and test mode (see env.allowMocks). On a live
- * production backend the live services are used and errors are shown as-is.
- */
-export const authService = withFallback(
-  liveAuthService,
-  mockAuthService,
-  "auth",
-  fallbackAllowed,
-);
-
-const cardsBase = withFallback(
-  liveCardsService,
-  cardsMockService,
-  "cards",
-  fallbackAllowed,
-);
+/** Screens never know which service is active. Auth and subscriptions always use the live API. */
+export const authService = liveAuthService;
 
 /** Uses the card mock directly when VITE_MOCK_CARDS=true and mocks are allowed. */
-export const cardsService: CardsService = new Proxy(cardsBase, {
+export const cardsService: CardsService = new Proxy(liveCardsService, {
   get(target, property) {
     const source = env.mockCards ? cardsMockService : target;
     const member: unknown = Reflect.get(source, property, source);
@@ -63,11 +42,4 @@ export const cardsService: CardsService = new Proxy(cardsBase, {
   },
 });
 
-const subscriptionsBase = withFallback(
-  liveSubscriptionsService,
-  mockSubscriptionsService,
-  "subscriptions",
-  fallbackAllowed,
-);
-
-export const subscriptionsService = withMockCardLinks(subscriptionsBase);
+export const subscriptionsService = withMockCardLinks(liveSubscriptionsService);

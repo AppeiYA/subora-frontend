@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useFallbackActive } from "../../../app/useFallback";
 import { EmptyState, ErrorState, LoadingState } from "../../../components/States";
 import { useToast } from "../../../components/Toast";
 import { Alert, Badge, Button, FieldError, Input, Label, Panel, Select } from "../../../components/ui";
 import { env } from "../../../lib/env";
 import { formatDecimalUSD, formatMinor, parseMoneyToMinor } from "../../../lib/money";
 import { fieldErrors, isApiError } from "../../../services/http/errors";
-import type { CardOrder, VirtualCard } from "../../../types/domain";
+import { TERMINAL_ORDER_STATUSES, type CardOrder, type VirtualCard } from "../../../types/domain";
 import {
   useCardPricing,
   useCards,
@@ -26,23 +25,53 @@ const STATUS_TONE: Record<string, "info" | "success" | "warning" | "danger" | "n
   pending: "info",
 };
 
+const OPEN_ORDER_KEY = "subora.open_order_id";
+
+function readOpenOrderId(): string | null {
+  try {
+    return localStorage.getItem(OPEN_ORDER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveOpenOrderId(id: string): void {
+  try {
+    localStorage.setItem(OPEN_ORDER_KEY, id);
+  } catch {
+    // Storage may be unavailable; polling still works for this page load.
+  }
+}
+
+function clearOpenOrderId(): void {
+  try {
+    localStorage.removeItem(OPEN_ORDER_KEY);
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
+
 export function OrderPanel() {
   const pricing = useCardPricing();
   const cards = useCards();
   const createOrder = useCreateOrder();
   const simulatePay = useSimulatePayment();
-  const fallbackActive = useFallbackActive();
   const toast = useToast();
   const [order, setOrder] = useState<CardOrder | null>(null);
+  const [openOrderId, setOpenOrderId] = useState<string | null>(() => readOpenOrderId());
   const [target, setTarget] = useState<string>("new");
   const [amount, setAmount] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const orderStatus = useOrderStatus(order?.id ?? null);
+  const activeOrderId = order?.id ?? openOrderId;
+  const orderStatus = useOrderStatus(activeOrderId);
   const latestStatus = orderStatus.data?.status ?? order?.status ?? null;
   const previousStatus = useRef<string | null>(null);
 
   useEffect(() => {
+    if (latestStatus && TERMINAL_ORDER_STATUSES.includes(latestStatus)) {
+      clearOpenOrderId();
+    }
     if (latestStatus && latestStatus !== previousStatus.current) {
       if (latestStatus === "completed") {
         toast({
@@ -81,7 +110,7 @@ export function OrderPanel() {
   const isTopup = target !== "new";
   const minMinor = isTopup ? price.topupMinMinor : price.cardIssueMinor;
   // Test tools and test-address notes belong to demo, staging and test mode only.
-  const testTools = env.demoMode || env.mockCards || env.staging || fallbackActive;
+  const testTools = env.demoMode || env.mockCards || env.staging;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -102,6 +131,8 @@ export function OrderPanel() {
         ...(isTopup ? { cardId: target } : {}),
       });
       setOrder(created);
+      setOpenOrderId(created.id);
+      saveOpenOrderId(created.id);
       toast({
         tone: "info",
         title: "Order created",
@@ -159,7 +190,7 @@ export function OrderPanel() {
 
       <div className="mt-4">
         <Alert tone="warning" title="Before you load money">
-          {env.demoMode || fallbackActive ? (
+          {env.demoMode ? (
             <p>
               This is a demo with test money only. Loading money onto a live card costs real money
               and may not be refundable.
@@ -221,10 +252,12 @@ export function OrderPanel() {
         </Button>
       </form>
 
-      {order && (
+      {activeOrderId && (
         <div className="mt-6 border-t border-white/10 pt-5">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="min-w-0 break-all font-semibold text-slate-100">Order {order.id}</h3>
+            <h3 className="min-w-0 break-all font-semibold text-slate-100">
+              Order {activeOrderId}
+            </h3>
             {currentStatus && (
               <Badge tone={STATUS_TONE[currentStatus] ?? "neutral"}>{currentStatus}</Badge>
             )}
@@ -236,7 +269,7 @@ export function OrderPanel() {
             </div>
           )}
 
-          {order.payAmount && (
+          {order?.payAmount && (
             <p className="mt-3 rounded-xl bg-white/5 p-3 text-sm text-slate-300 ring-1 ring-white/10">
               Amount to pay:{" "}
               <strong>
@@ -245,7 +278,7 @@ export function OrderPanel() {
               {order.payNetwork ? ` on ${order.payNetwork}` : ""}
             </p>
           )}
-          {order.expiresAt && (
+          {order?.expiresAt && (
             <p className="mt-2 text-xs text-slate-500">
               Expires: {new Date(order.expiresAt).toLocaleString()}
             </p>
@@ -258,7 +291,7 @@ export function OrderPanel() {
           )}
 
           {/* Hidden in demo mode so nobody can send real money. */}
-          {!env.demoMode && (order.checkoutUrl || order.payAddress) && isOpen && (
+          {!env.demoMode && (order?.checkoutUrl || order?.payAddress) && isOpen && (
             <div className="mt-4 space-y-2 rounded-xl border border-white/10 p-4 text-sm">
               {order.checkoutUrl && (
                 <a
@@ -300,7 +333,7 @@ export function OrderPanel() {
               <Button
                 variant="secondary"
                 className="w-full sm:w-auto"
-                onClick={() => void simulatePay.mutateAsync(order.id).catch(() => undefined)}
+                onClick={() => void simulatePay.mutateAsync(activeOrderId).catch(() => undefined)}
                 disabled={simulatePay.isPending}
               >
                 {simulatePay.isPending ? "Simulating…" : "Simulate payment"}
