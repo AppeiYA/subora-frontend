@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useFallbackActive } from "../../../app/useFallback";
 import { ErrorState, LoadingState } from "../../../components/States";
+import { useToast } from "../../../components/Toast";
 import { Alert, Badge, Button, FieldError, Input, Label, Panel, Select } from "../../../components/ui";
 import { formatTimestamp } from "../../../lib/dates";
 import { env } from "../../../lib/env";
@@ -24,11 +25,11 @@ const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "neutral" |
 };
 
 const STATUS_DOT: Record<string, string> = {
-  frozen: "bg-emerald-500",
-  active: "bg-amber-500",
-  pending: "bg-indigo-500",
-  failed: "bg-rose-500",
-  closed: "bg-rose-500",
+  frozen: "bg-emerald-400/100",
+  active: "bg-amber-400/100",
+  pending: "bg-emerald-400/100",
+  failed: "bg-rose-500/100",
+  closed: "bg-rose-500/100",
 };
 
 export function CardItem({ card }: { card: VirtualCard }) {
@@ -39,6 +40,7 @@ export function CardItem({ card }: { card: VirtualCard }) {
   const transactions = useCardTransactions(card.id);
   const simulatePurchase = useSimulatePurchase();
   const fallbackActive = useFallbackActive();
+  const toast = useToast();
 
   const [showUnfreezeWarning, setShowUnfreezeWarning] = useState(false);
   const [purchaseAmount, setPurchaseAmount] = useState("5.00");
@@ -61,7 +63,7 @@ export function CardItem({ card }: { card: VirtualCard }) {
       return;
     }
     try {
-      await simulatePurchase.mutateAsync({
+      const result = await simulatePurchase.mutateAsync({
         cardId: card.id,
         input: {
           amountMinor,
@@ -69,6 +71,19 @@ export function CardItem({ card }: { card: VirtualCard }) {
           outcome: purchaseOutcome,
         },
       });
+      if (result.status === "approved") {
+        toast({
+          tone: "success",
+          title: "Purchase approved",
+          message: `${purchaseMerchant} was charged ${formatMinor(amountMinor)}.`,
+        });
+      } else {
+        toast({
+          tone: "error",
+          title: "Purchase declined",
+          message: result.declineReason ?? "The card declined this charge.",
+        });
+      }
     } catch (error) {
       setPurchaseError(isApiError(error) ? error.message : "Could not simulate purchase.");
     }
@@ -80,7 +95,7 @@ export function CardItem({ card }: { card: VirtualCard }) {
         <div className="flex min-w-0 items-center gap-3">
           <span
             aria-hidden="true"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-600/25"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-300 to-cyan-500 text-emerald-950 shadow-sm shadow-emerald-500/25"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
               <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 8.25A2.25 2.25 0 0 1 6 6h12a2.25 2.25 0 0 1 2.25 2.25v7.5A2.25 2.25 0 0 1 18 18H6a2.25 2.25 0 0 1-2.25-2.25v-7.5Zm0 2.25h16.5M7.5 14.25h3" />
@@ -88,7 +103,7 @@ export function CardItem({ card }: { card: VirtualCard }) {
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="min-w-0 truncate font-semibold text-slate-900">
+              <h3 className="min-w-0 truncate font-semibold text-slate-100">
                 Guard card {cardLabel}
               </h3>
               <Badge tone={STATUS_TONE[card.status] ?? "neutral"}>
@@ -99,9 +114,9 @@ export function CardItem({ card }: { card: VirtualCard }) {
                 {card.status}
               </Badge>
             </div>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="mt-1 text-sm text-slate-400">
               Balance:{" "}
-              <strong className="text-slate-900">{formatMinor(card.balanceMinor ?? 0)}</strong>
+              <strong className="text-slate-100">{formatMinor(card.balanceMinor ?? 0)}</strong>
             </p>
           </div>
         </div>
@@ -140,7 +155,16 @@ export function CardItem({ card }: { card: VirtualCard }) {
                       variant="danger"
                       disabled={Boolean(statusMutation)}
                       onClick={async () => {
-                        await unfreeze.mutateAsync(card.id).catch(() => undefined);
+                        try {
+                          await unfreeze.mutateAsync(card.id);
+                          toast({
+                            tone: "success",
+                            title: "Card unfrozen",
+                            message: "Freeze it again when you are done.",
+                          });
+                        } catch {
+                          // Shown above from the mutation state.
+                        }
                         setShowUnfreezeWarning(false);
                       }}
                     >
@@ -159,7 +183,18 @@ export function CardItem({ card }: { card: VirtualCard }) {
             variant="secondary"
             className="w-full sm:w-auto"
             disabled={Boolean(statusMutation) || card.status === "failed" || card.status === "closed"}
-            onClick={() => void freeze.mutateAsync(card.id).catch(() => undefined)}
+            onClick={() => {
+              void freeze
+                .mutateAsync(card.id)
+                .then(() => {
+                  toast({
+                    tone: "success",
+                    title: "Card frozen",
+                    message: "New charges will be declined.",
+                  });
+                })
+                .catch(() => undefined);
+            }}
           >
             {freeze.isPending ? "Freezing…" : "Freeze"}
           </Button>
@@ -195,10 +230,10 @@ export function CardItem({ card }: { card: VirtualCard }) {
         </div>
       ) : null}
       {reveal.value && (
-        <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm">
+        <div className="mt-3 rounded-xl border border-emerald-400/25 bg-emerald-400/10 p-4 text-sm">
           <div className="flex items-center justify-between gap-2">
-            <p className="font-semibold text-indigo-900">Card details</p>
-            <span className="shrink-0 rounded-full bg-white/70 px-2 py-0.5 text-xs font-medium text-indigo-700">
+            <p className="font-semibold text-emerald-100">Card details</p>
+            <span className="shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-xs font-medium text-emerald-400">
               Hides in {reveal.secondsLeft}s
             </span>
           </div>
@@ -212,28 +247,28 @@ export function CardItem({ card }: { card: VirtualCard }) {
               Open provider details page →
             </a>
           ) : (
-            <dl className="mt-2 space-y-1 break-words text-indigo-950">
+            <dl className="mt-2 space-y-1 break-words text-emerald-50">
               {reveal.value.number && (
                 <div>
-                  <dt className="inline text-indigo-700">Number: </dt>
+                  <dt className="inline text-emerald-400">Number: </dt>
                   <dd className="inline font-mono font-semibold">{reveal.value.number}</dd>
                 </div>
               )}
               {reveal.value.cvv && (
                 <div>
-                  <dt className="inline text-indigo-700">CVV: </dt>
+                  <dt className="inline text-emerald-400">CVV: </dt>
                   <dd className="inline font-mono font-semibold">{reveal.value.cvv}</dd>
                 </div>
               )}
               {reveal.value.expiry && (
                 <div>
-                  <dt className="inline text-indigo-700">Expiry: </dt>
+                  <dt className="inline text-emerald-400">Expiry: </dt>
                   <dd className="inline font-mono font-semibold">{reveal.value.expiry}</dd>
                 </div>
               )}
               {reveal.value.billingAddress && (
                 <div>
-                  <dt className="inline text-indigo-700">Billing address: </dt>
+                  <dt className="inline text-emerald-400">Billing address: </dt>
                   <dd className="inline">{reveal.value.billingAddress}</dd>
                 </div>
               )}
@@ -251,21 +286,21 @@ export function CardItem({ card }: { card: VirtualCard }) {
         </div>
       ) : null}
       {codes.value && (
-        <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm">
+        <div className="mt-3 rounded-xl border border-emerald-400/25 bg-emerald-400/10 p-4 text-sm">
           <div className="flex items-center justify-between gap-2">
-            <p className="font-semibold text-indigo-900">Verification codes</p>
-            <span className="shrink-0 rounded-full bg-white/70 px-2 py-0.5 text-xs font-medium text-indigo-700">
+            <p className="font-semibold text-emerald-100">Verification codes</p>
+            <span className="shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-xs font-medium text-emerald-400">
               Hides in {codes.secondsLeft}s
             </span>
           </div>
           {codes.value.length === 0 ? (
-            <p className="mt-2 text-indigo-800">No codes received yet.</p>
+            <p className="mt-2 text-emerald-200">No codes received yet.</p>
           ) : (
-            <ul className="mt-2 space-y-1 break-all font-mono text-indigo-950">
+            <ul className="mt-2 space-y-1 break-all font-mono text-emerald-50">
               {codes.value.map((code, index) => (
                 <li key={`${code.kind}-${index}`}>
                   <span className="font-semibold">{code.code}</span>{" "}
-                  <span className="font-sans text-xs text-indigo-700">
+                  <span className="font-sans text-xs text-emerald-400">
                     · {code.kind} · {formatTimestamp(code.receivedAt)}
                   </span>
                 </li>
@@ -281,9 +316,9 @@ export function CardItem({ card }: { card: VirtualCard }) {
       {showSimulate && (
         <form
           onSubmit={submitPurchase}
-          className="mt-5 rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-4"
+          className="mt-5 rounded-xl border border-dashed border-amber-400/40 bg-amber-400/10 p-4"
         >
-          <p className="text-sm font-semibold text-amber-950">
+          <p className="text-sm font-semibold text-amber-100">
             {fallbackActive ? "Simulate purchase (fallback demo)" : "Simulate purchase (demo only)"}
           </p>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -323,7 +358,7 @@ export function CardItem({ card }: { card: VirtualCard }) {
             </div>
           )}
           {simulatePurchase.isSuccess && (
-            <p className="mt-2 text-sm text-amber-900">
+            <p className="mt-2 text-sm text-amber-200">
               Result: <strong>{simulatePurchase.data.status}</strong>
               {simulatePurchase.data.declineReason ? ` — ${simulatePurchase.data.declineReason}` : ""}
             </p>
@@ -339,8 +374,8 @@ export function CardItem({ card }: { card: VirtualCard }) {
         </form>
       )}
 
-      <div className="mt-5 border-t border-slate-100 pt-4">
-        <h4 className="text-sm font-semibold text-slate-800">Transactions</h4>
+      <div className="mt-5 border-t border-white/10 pt-4">
+        <h4 className="text-sm font-semibold text-slate-200">Transactions</h4>
         {transactions.isPending ? (
           <div className="mt-2">
             <LoadingState label="Loading transactions…" />
@@ -350,13 +385,13 @@ export function CardItem({ card }: { card: VirtualCard }) {
             <ErrorState error={transactions.error} onRetry={() => void transactions.refetch()} />
           </div>
         ) : (transactions.data ?? []).length === 0 ? (
-          <p className="mt-2 text-sm text-slate-600">No transactions yet.</p>
+          <p className="mt-2 text-sm text-slate-400">No transactions yet.</p>
         ) : (
-          <ul className="mt-2 divide-y divide-slate-100 text-sm">
+          <ul className="mt-2 divide-y divide-white/10 text-sm">
             {transactions.data!.map((tx) => (
               <li key={tx.id} className="flex items-center justify-between gap-3 py-2.5">
                 <div className="min-w-0">
-                  <p className="truncate font-medium text-slate-900">{tx.description}</p>
+                  <p className="truncate font-medium text-slate-100">{tx.description}</p>
                   <p className="text-xs text-slate-500">
                     {formatTimestamp(tx.date)} · {tx.status}
                     {tx.declineReason ? ` · ${tx.declineReason}` : ""}
@@ -365,8 +400,8 @@ export function CardItem({ card }: { card: VirtualCard }) {
                 <span
                   className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${
                     tx.amountMinor < 0
-                      ? "bg-rose-50 text-rose-700"
-                      : "bg-emerald-50 text-emerald-700"
+                      ? "bg-rose-500/10 text-rose-400"
+                      : "bg-emerald-400/10 text-emerald-400"
                   }`}
                 >
                   {formatMinor(tx.amountMinor)}

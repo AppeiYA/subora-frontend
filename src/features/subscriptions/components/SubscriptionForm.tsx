@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useToast } from "../../../components/Toast";
 import { Alert, Button, FieldError, Input, Label, Panel, Select } from "../../../components/ui";
 import { isValidCalendarDate, todayCalendarDate } from "../../../lib/dates";
 import { parseMoneyToMinor } from "../../../lib/money";
@@ -13,6 +14,7 @@ interface FormErrors {
 
 export function SubscriptionForm() {
   const create = useCreateSubscription();
+  const toast = useToast();
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
@@ -36,13 +38,19 @@ export function SubscriptionForm() {
     setErrors(local);
     if (amountMinor === null || Object.keys(local).length > 0) return;
 
+    const trimmedName = name.trim();
     try {
       await create.mutateAsync({
-        name: name.trim(),
+        name: trimmedName,
         amountMinor,
         billingCycle,
         nextBillingDate,
         isTrial,
+      });
+      toast({
+        tone: "success",
+        title: "Subscription added",
+        message: `${trimmedName} is now tracked.`,
       });
       setName("");
       setAmount("");
@@ -65,8 +73,8 @@ export function SubscriptionForm() {
 
   return (
     <Panel className="lg:sticky lg:top-24">
-      <h2 className="text-lg font-semibold text-slate-900">Add a subscription</h2>
-      <p className="mt-1 text-sm text-slate-600">
+      <h2 className="text-lg font-semibold text-slate-100">Add a subscription</h2>
+      <p className="mt-1 text-sm text-slate-400">
         Track a paid plan or a free trial. Subora does not cancel subscriptions for you.
       </p>
 
@@ -135,10 +143,10 @@ export function SubscriptionForm() {
           <p className="mt-1 text-xs text-slate-500">Treated as a calendar date, not a timestamp.</p>
         </div>
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700 ring-1 ring-slate-200/70 transition hover:bg-slate-100/70">
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-white/5 p-3 text-sm text-slate-300 ring-1 ring-white/10 transition hover:bg-white/10">
           <input
             type="checkbox"
-            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
+            className="mt-0.5 h-4 w-4 rounded border-white/15 text-emerald-500"
             checked={isTrial}
             onChange={(e) => setIsTrial(e.target.checked)}
           />

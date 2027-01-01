@@ -24,7 +24,7 @@ beforeEach(() => {
 
 describe("subscription flows", () => {
   it("shows the demo subscriptions and trial on the dashboard", async () => {
-    renderApp("/");
+    renderApp("/dashboard");
 
     expect(await screen.findByRole("heading", { name: "Hi, Demo User" })).toBeTruthy();
     // Renewals within 7 days are listed; Cloud Storage renews in 28 days, so it
@@ -55,6 +55,7 @@ describe("subscription flows", () => {
 
     expect(await screen.findByRole("heading", { name: "Your subscriptions (4)" })).toBeTruthy();
     expect(screen.getByText("Netflix")).toBeTruthy();
+    expect(await screen.findByText("Subscription added")).toBeTruthy();
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("");
   });
 

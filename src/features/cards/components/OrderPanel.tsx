@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useFallbackActive } from "../../../app/useFallback";
 import { EmptyState, ErrorState, LoadingState } from "../../../components/States";
+import { useToast } from "../../../components/Toast";
 import { Alert, Badge, Button, FieldError, Input, Label, Panel, Select } from "../../../components/ui";
 import { env } from "../../../lib/env";
 import { formatDecimalUSD, formatMinor, parseMoneyToMinor } from "../../../lib/money";
@@ -31,12 +32,34 @@ export function OrderPanel() {
   const createOrder = useCreateOrder();
   const simulatePay = useSimulatePayOrder();
   const fallbackActive = useFallbackActive();
+  const toast = useToast();
   const [order, setOrder] = useState<CardOrder | null>(null);
   const [target, setTarget] = useState<string>("new");
   const [amount, setAmount] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
 
   const orderStatus = useOrderStatus(order?.id ?? null);
+  const latestStatus = orderStatus.data?.status ?? order?.status ?? null;
+  const previousStatus = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (latestStatus && latestStatus !== previousStatus.current) {
+      if (latestStatus === "completed") {
+        toast({
+          tone: "success",
+          title: "Payment complete",
+          message: "Your guard card is ready and starts frozen.",
+        });
+      } else if (latestStatus === "failed" || latestStatus === "expired") {
+        toast({
+          tone: "error",
+          title: "Payment not completed",
+          message: "The order ended without a card. Create a new order to try again.",
+        });
+      }
+      previousStatus.current = latestStatus;
+    }
+  }, [latestStatus, toast]);
 
   if (pricing.isPending || cards.isPending) {
     return <LoadingState label="Loading card prices…" />;
@@ -78,6 +101,11 @@ export function OrderPanel() {
         ...(isTopup ? { cardId: target } : {}),
       });
       setOrder(created);
+      toast({
+        tone: "info",
+        title: "Order created",
+        message: "Complete the payment to get your card.",
+      });
     } catch {
       // Shown below from mutation state.
     }
@@ -103,27 +131,27 @@ export function OrderPanel() {
 
   return (
     <Panel>
-      <h2 className="text-lg font-semibold text-slate-900">Order a guard card</h2>
-      <p className="mt-1 text-sm text-slate-600">
+      <h2 className="text-lg font-semibold text-slate-100">Order a guard card</h2>
+      <p className="mt-1 text-sm text-slate-400">
         Cards are issued frozen. You pay for the card and any top-ups yourself.
       </p>
 
-      <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm ring-1 ring-slate-200/70">
-        <p className="font-semibold text-slate-800">Price before ordering</p>
+      <div className="mt-4 rounded-xl bg-white/5 p-4 text-sm ring-1 ring-white/10">
+        <p className="font-semibold text-slate-200">Price before ordering</p>
         <dl className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <div className="rounded-lg bg-white p-3 shadow-sm ring-1 ring-slate-200/70">
+          <div className="rounded-lg bg-slate-900/80 p-3 shadow-sm ring-1 ring-white/10">
             <dt className="text-xs text-slate-500">New online card</dt>
-            <dd className="mt-0.5 font-semibold text-slate-900">{formatMinor(price.cardIssueMinor)}</dd>
+            <dd className="mt-0.5 font-semibold text-slate-100">{formatMinor(price.cardIssueMinor)}</dd>
           </div>
-          <div className="rounded-lg bg-white p-3 shadow-sm ring-1 ring-slate-200/70">
+          <div className="rounded-lg bg-slate-900/80 p-3 shadow-sm ring-1 ring-white/10">
             <dt className="text-xs text-slate-500">Top-up fee</dt>
-            <dd className="mt-0.5 font-semibold text-slate-900">
+            <dd className="mt-0.5 font-semibold text-slate-100">
               {price.topupFeePercent}% + {formatMinor(price.topupFixedFeeMinor)}
             </dd>
           </div>
-          <div className="rounded-lg bg-white p-3 shadow-sm ring-1 ring-slate-200/70">
+          <div className="rounded-lg bg-slate-900/80 p-3 shadow-sm ring-1 ring-white/10">
             <dt className="text-xs text-slate-500">Minimum top-up</dt>
-            <dd className="mt-0.5 font-semibold text-slate-900">{formatMinor(price.topupMinMinor)}</dd>
+            <dd className="mt-0.5 font-semibold text-slate-100">{formatMinor(price.topupMinMinor)}</dd>
           </div>
         </dl>
       </div>
@@ -180,9 +208,9 @@ export function OrderPanel() {
       </form>
 
       {order && (
-        <div className="mt-6 border-t border-slate-200 pt-5">
+        <div className="mt-6 border-t border-white/10 pt-5">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="min-w-0 break-all font-semibold text-slate-900">Order {order.id}</h3>
+            <h3 className="min-w-0 break-all font-semibold text-slate-100">Order {order.id}</h3>
             {currentStatus && (
               <Badge tone={STATUS_TONE[currentStatus] ?? "neutral"}>{currentStatus}</Badge>
             )}
@@ -195,7 +223,7 @@ export function OrderPanel() {
           )}
 
           {order.payAmount && (
-            <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700 ring-1 ring-slate-200/70">
+            <p className="mt-3 rounded-xl bg-white/5 p-3 text-sm text-slate-300 ring-1 ring-white/10">
               Amount to pay:{" "}
               <strong>
                 {order.payAmount} {order.payCurrency ?? "USDC"}
@@ -210,28 +238,28 @@ export function OrderPanel() {
           )}
 
           {!mockMoney && !isOpen && orderStatus.data?.cardId && (
-            <p className="mt-2 break-all text-sm font-medium text-emerald-700">
+            <p className="mt-2 break-all text-sm font-medium text-emerald-400">
               Card ready: {orderStatus.data.cardId}
             </p>
           )}
 
           {/* Hidden in demo and fallback mode so nobody can send real money. */}
           {!mockMoney && (order.checkoutUrl || order.payAddress) && isOpen && (
-            <div className="mt-4 space-y-2 rounded-xl border border-slate-200 p-4 text-sm">
+            <div className="mt-4 space-y-2 rounded-xl border border-white/10 p-4 text-sm">
               {order.checkoutUrl && (
                 <a
                   href={order.checkoutUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-block font-semibold text-indigo-700 hover:underline"
+                  className="inline-block font-semibold text-emerald-400 hover:underline"
                 >
                   Open checkout →
                 </a>
               )}
               {order.payAddress && (
-                <p className="break-all text-slate-700">
+                <p className="break-all text-slate-300">
                   Deposit address:{" "}
-                  <code className="rounded bg-slate-100 px-1 py-0.5">{order.payAddress}</code>
+                  <code className="rounded bg-white/5 px-1 py-0.5">{order.payAddress}</code>
                 </p>
               )}
             </div>

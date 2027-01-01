@@ -49,6 +49,6 @@ export function ProtectedRoute() {
 
 /** Keeps signed-in users out of the login and register screens. */
 export function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
-  if (hasSession()) return <Navigate to="/" replace />;
+  if (hasSession()) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
