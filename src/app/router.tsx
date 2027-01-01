@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, type RouteObject } from "react-router-dom";
 import { LoginPage } from "../features/auth/pages/LoginPage";
 import { RegisterPage } from "../features/auth/pages/RegisterPage";
 import { DashboardPage } from "../features/dashboard/pages/DashboardPage";
@@ -6,7 +6,7 @@ import { SubscriptionsPage } from "../features/subscriptions/pages/Subscriptions
 import { CardsPage } from "../features/cards/pages/CardsPage";
 import { ProtectedRoute, PublicOnlyRoute } from "./ProtectedRoute";
 
-export const router = createBrowserRouter([
+export const routes: RouteObject[] = [
   {
     path: "/login",
     element: (
@@ -32,4 +32,6 @@ export const router = createBrowserRouter([
     ],
   },
   { path: "*", element: <PublicOnlyRoute><LoginPage /></PublicOnlyRoute> },
-]);
+];
+
+export const router = createBrowserRouter(routes);

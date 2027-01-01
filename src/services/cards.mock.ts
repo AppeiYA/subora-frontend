@@ -26,26 +26,41 @@ const PRICING: CardPricing = {
   topupMinMinor: 500,
 };
 
-let cards: VirtualCard[] = [
-  { id: "vcard_demo_1480", status: "frozen", last4: "1480", balanceMinor: 1000 },
-];
+function seedCards(): VirtualCard[] {
+  return [{ id: "vcard_demo_1480", status: "frozen", last4: "1480", balanceMinor: 1000 }];
+}
+
+function seedTransactions(): Record<string, CardTransaction[]> {
+  return {
+    vcard_demo_1480: [
+      {
+        id: "tx_demo_1",
+        description: "Trial charge blocked (mock)",
+        amountMinor: -999,
+        status: "declined",
+        declineReason: "Mock: card frozen",
+        date: new Date().toISOString(),
+      },
+    ],
+  };
+}
+
+let cards: VirtualCard[] = seedCards();
 
 let orders: CardOrder[] = [];
 const orderCredits = new Map<string, number>();
-const transactionsByCard: Record<string, CardTransaction[]> = {
-  vcard_demo_1480: [
-    {
-      id: "tx_demo_1",
-      description: "Trial charge blocked (mock)",
-      amountMinor: -999,
-      status: "declined",
-      declineReason: "Mock: card frozen",
-      date: new Date().toISOString(),
-    },
-  ],
-};
+let transactionsByCard: Record<string, CardTransaction[]> = seedTransactions();
 
 const mockLinks = new Map<string, string>();
+
+/** Restores the seed card, orders, transactions and links. Tests call this between cases. */
+export function resetMockCards(): void {
+  cards = seedCards();
+  orders = [];
+  orderCredits.clear();
+  transactionsByCard = seedTransactions();
+  mockLinks.clear();
+}
 
 export function isMockCard(cardId: string): boolean {
   return cards.some((card) => card.id === cardId);
@@ -59,7 +74,8 @@ export function setMockLinkedCard(subscriptionId: string, cardId: string): void 
   mockLinks.set(subscriptionId, cardId);
 }
 
-const delay = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms));
+const delay = (ms = import.meta.env.MODE === "test" ? 0 : 120) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
 function requireCard(cardId: string): VirtualCard {
   const card = cards.find((item) => item.id === cardId);

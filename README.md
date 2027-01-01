@@ -50,7 +50,8 @@ cp .env.example .env
 | --- | --- |
 | `VITE_API_URL` | Backend origin, e.g. `http://localhost:8080`. `/api/v1` is appended automatically (unless already present). |
 | `VITE_DEMO_MODE` | `true` in local development shows the "Demo: no real money" banner, **Simulate payment** and **Simulate purchase** buttons, and hides `pay_address` and checkout links. Always compiled out of production builds. |
-| `VITE_MOCK_CARDS` | `true` uses the typed in-memory `cards.mock.ts` implementation (card endpoints are not built yet on the live backend). Subscriptions still use the live API. |
+| `VITE_MOCK_CARDS` | `true` uses the typed in-memory `cards.mock.ts` implementation instead of the live card API. Subscriptions still use the live API. |
+| `VITE_MOCK_FALLBACK` | `true` (default) switches the whole app to in-memory demo data when the backend is unreachable or returns 5xx. Set to `false` to always show live errors. |
 
 `.env` is gitignored. Do not put secrets in `VITE_*` variables — Vite embeds all of them in the
 browser bundle.
@@ -60,7 +61,7 @@ browser bundle.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # Vitest: money parsing, single refresh, client retry, card mock
+npm test           # Vitest: unit tests in src/ and user-flow tests in tests/
 npm run lint       # includes the rule blocking fetch outside services/http
 npm run build      # strict tsc -b + production Vite build
 ```
@@ -74,7 +75,10 @@ src/
   app/                 router, providers, protected route
   services/
     http/              client.ts (only fetch), errors.ts, session.ts (tokens, single refresh)
-    auth.service.ts    subscriptions.service.ts   cards.service.ts   cards.mock.ts   index.ts
+    auth.service.ts    subscriptions.service.ts   cards.service.ts   index.ts
+    fallback.ts        proxy that switches live services to mocks when the backend is down
+    auth.mock.ts       subscriptions.mock.ts   cards.mock.ts   (in-memory mocks)
+tests/                 user-flow tests (auth, subscriptions, cards) and fallback unit tests
   types/               api.ts (snake_case DTOs), domain.ts (camelCase domain types)
   features/
     auth/              pages, components, hooks
@@ -87,7 +91,11 @@ src/
 
 - `services/http/client.ts` is the only file allowed to call `fetch`; ESLint enforces this.
 - Services own routes and snake_case ↔ camelCase mapping and expose typed interfaces.
-- `services/index.ts` selects `cardsMockService` or `liveCardsService` once; screens never know.
+- `services/index.ts` selects each service once; screens never know which one is active.
+- Mock fallback: `services/fallback.ts` wraps every live service. On a network error, timeout or
+  5xx it switches the app to the in-memory mock services and shows a "Backend unavailable" banner
+  with a "Try live again" button. Real answers such as 400, 401, 409 and 429 do not start
+  fallback mode. The demo account in fallback mode is `demo@subora.app` / `Demo1234!`.
 - Hooks own query keys, `useQuery`/`useMutation` and invalidation.
 - Reveal and codes bypass TanStack Query: `useCardSecrets` holds them in component state only,
   fetched on a button press and cleared after 60 seconds (or on unmount).
@@ -105,31 +113,30 @@ src/
 
 ## Differences between the task description, OpenAPI spec and backend code
 
-Where the prompt and backend code differed on existing routes, **the code won**:
+The frontend follows the OpenAPI document (`subora-api.json`):
 
-1. `POST /auth/register` returns `{id, name, email}` (201), **not** a token pair, despite OpenAPI
-   describing `TokenEnvelope` ("registered and logged in"). `useRegister` calls `/auth/login` right
-   after registration to sign the user in.
-2. `PUT /subscriptions/{id}/card` is **live** in the backend code and OpenAPI (the prompt listed it
-   under "Not built yet"). It is implemented as a real service method; with `VITE_MOCK_CARDS=true`,
-   linking a mock card is kept in memory so the screen still works.
-3. `GET /cards/pricing` returns `{online_card: {card_issue_minor, topup_fee_percent,
+1. `POST /auth/register` returns a token pair (201, `TokenEnvelope`). The service saves the tokens
+   and signs the user in right away; no follow-up `/auth/login` call is made.
+2. List endpoints wrap their array in `data.items`: `GET /subscriptions`, `GET /cards` and
+   `GET /cards/{id}/transactions`. Services read `data.items`.
+3. `PUT /subscriptions/{id}/card` is a real service method; with `VITE_MOCK_CARDS=true`, linking a
+   mock card is kept in memory so the screen still works.
+4. `GET /cards/pricing` returns `{online_card: {card_issue_minor, topup_fee_percent,
    topup_fixed_fee_minor, topup_min_minor}}`, wrapped rather than flat; `cards.service.ts` unwraps it.
-4. `GET /cards/orders/{id}` returns only `{id, status, card_id?}`, not the full order with checkout
+5. `GET /cards/orders/{id}` returns only `{id, status, card_id?}`, not the full order with checkout
    details. Polling uses this status endpoint; full payment details come from `POST /cards/orders`.
-5. `POST /cards/orders` omits `checkout_url`, `pay_address`, `pay_amount`, `expires_at` when not yet
-   available (`omitempty`) and also returns `pay_amount_minor`, `pay_currency`, `pay_network`.
-6. `GET /cards/{id}/codes` returns `{codes: [...], wallet_code_status?}` rather than a bare array.
-7. `POST /dev/cards/orders/{id}/pay` returns the status-only `{id, status, card_id?}`. The backend
-   also has a sandbox route `POST /dev/cards/{id}/activate` (in OpenAPI, not in the prompt), which
-   the frontend does not call.
-8. `Subscription.card_id` uses `omitempty` in Go (omitted when unset) rather than an explicit
-   `null`; the DTO accepts both. `Card.last4` and `balance_minor` are non-nullable in Go, though the
-   frontend still handles `null` defensively.
+6. `POST /cards/orders` omits `checkout_url`, `pay_address`, `pay_amount`, `expires_at` when not yet
+   available and also returns `pay_amount_minor`, `pay_currency`, `pay_network`.
+7. `GET /cards/{id}/codes` returns `{codes: [...], wallet_code_status?}` rather than a bare array.
+8. `POST /dev/cards/orders/{id}/pay` returns the status-only `{id, status, card_id?}`. The sandbox
+   route `POST /dev/cards/{id}/activate` exists in OpenAPI but the frontend does not call it.
+9. `Subscription.card_id` may be absent or `null`; the DTO accepts both. `Card.last4` and
+   `balance_minor` are handled defensively for `null`.
 
 ## Verification status
 
-- `npm run build`, `npm test` (31 tests), `npm run lint` pass.
+- `npm run build`, `npm test` (59 tests: 31 unit tests in `src/` and 28 flow/fallback tests in
+  `tests/`), `npm run lint` pass.
 - The ESLint `fetch` restriction was checked by linting a temporary file outside `services/http`.
 - Register, login, `/auth/me`, `/auth/refresh`, logout, create subscription, list subscriptions,
   field-level validation errors and `PUT /subscriptions/{id}/card` (404 for unknown card) were

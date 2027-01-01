@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Alert, Button, FieldError, Input, Label, Panel } from "../../../components/ui";
+import { useFallbackActive } from "../../../app/useFallback";
+import { FallbackBanner } from "../../../components/FallbackBanner";
+import { Alert, BrandMark, Button, FieldError, Input, Label, Panel } from "../../../components/ui";
 import { env } from "../../../lib/env";
 import { isValidEmail, isValidName, isValidPassword } from "../../../lib/validation";
 import { fieldErrors } from "../../../services/http/errors";
@@ -17,17 +19,16 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const register = useRegister();
+  const fallbackActive = useFallbackActive();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localErrors, setLocalErrors] = useState<LocalErrors>({});
-  const [createdButNotSignedIn, setCreatedButNotSignedIn] = useState(false);
 
   const from = (location.state as { from?: string } | null)?.from ?? "/";
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setCreatedButNotSignedIn(false);
     const errors: LocalErrors = {};
     if (!isValidName(name)) errors.name = "Name must be 2 to 100 characters.";
     if (!isValidEmail(email)) errors.email = "Enter a valid email address.";
@@ -39,42 +40,46 @@ export function RegisterPage() {
       await register.mutateAsync({ name, email, password });
       navigate(from, { replace: true });
     } catch {
-      // If registration succeeded but the follow-up login was rate limited,
-      // invite the user to sign in instead of retrying automatically.
-      setCreatedButNotSignedIn(true);
+      // Error is rendered below from the mutation state.
     }
   };
 
   const serverErrors = fieldErrors(register.error);
+  const showGeneralError =
+    register.error !== null &&
+    serverErrors.name === undefined &&
+    serverErrors.email === undefined &&
+    serverErrors.password === undefined;
 
   return (
-    <div className="mx-auto max-w-md px-4 py-10 sm:py-16">
+    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-8 sm:py-14">
       {env.demoMode && (
         <div className="mb-4 rounded-xl bg-amber-400 px-4 py-2 text-center text-sm font-semibold text-amber-950">
           Demo: no real money
         </div>
       )}
 
-      <div className="mb-6 text-center">
-        <h1 className="text-3xl font-bold tracking-tight text-indigo-700">Subora</h1>
+      <div className="mb-6 flex flex-col items-center text-center">
+        <BrandMark size="lg" />
+        <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-900">Subora</h1>
         <p className="mt-1 text-sm text-slate-600">Guard your free trials with a virtual card.</p>
       </div>
 
-      <Panel>
-        <h2 className="text-xl font-semibold text-slate-900">Create an account</h2>
+      {fallbackActive && (
+        <div className="mb-4 overflow-hidden rounded-xl border border-amber-300">
+          <FallbackBanner />
+        </div>
+      )}
 
-        {register.error && serverErrors.name === undefined && serverErrors.email === undefined && serverErrors.password === undefined && (
+      <Panel className="shadow-xl shadow-slate-200/70">
+        <h2 className="text-xl font-semibold text-slate-900">Create an account</h2>
+        <p className="mt-1 text-sm text-slate-500">Track trials and keep a guard card on standby.</p>
+
+        {showGeneralError && (
           <div className="mt-4">
-            <Alert tone="danger">{register.error instanceof Error ? register.error.message : "Registration failed."}</Alert>
-            {createdButNotSignedIn && (
-              <p className="mt-2 text-sm text-slate-600">
-                If your account was created,{" "}
-                <Link to="/login" className="font-semibold text-indigo-700 hover:underline">
-                  log in here
-                </Link>
-                .
-              </p>
-            )}
+            <Alert tone="danger">
+              {register.error instanceof Error ? register.error.message : "Registration failed."}
+            </Alert>
           </div>
         )}
 
@@ -84,6 +89,7 @@ export function RegisterPage() {
             <Input
               id="register-name"
               autoComplete="name"
+              placeholder="Your name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               aria-invalid={Boolean(localErrors.name || serverErrors.name)}
@@ -97,6 +103,7 @@ export function RegisterPage() {
               id="register-email"
               type="email"
               autoComplete="email"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               aria-invalid={Boolean(localErrors.email || serverErrors.email)}
@@ -110,6 +117,7 @@ export function RegisterPage() {
               id="register-password"
               type="password"
               autoComplete="new-password"
+              placeholder="Create a strong password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               aria-invalid={Boolean(localErrors.password || serverErrors.password)}
@@ -130,6 +138,11 @@ export function RegisterPage() {
           </Link>
         </p>
       </Panel>
+
+      <p className="mt-6 text-center text-xs leading-relaxed text-slate-500">
+        Subora does not cancel subscriptions for you. A frozen card is intended to block charges,
+        but that is not yet tested against real providers.
+      </p>
     </div>
   );
 }

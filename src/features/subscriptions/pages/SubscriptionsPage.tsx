@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { EmptyState, ErrorState, LoadingState } from "../../../components/States";
-import { Alert, Badge, Label, Panel, PageHeader, Select } from "../../../components/ui";
+import { Alert, Badge, Label, PageHeader, Panel, Select } from "../../../components/ui";
 import { useCards } from "../../cards/hooks/useCards";
 import { formatCalendarDate } from "../../../lib/dates";
 import { formatMinor } from "../../../lib/money";
@@ -52,10 +52,19 @@ export function SubscriptionsPage() {
         subtitle="Track what you pay for and which guard card is attached."
       />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-4">
+      <div className="grid gap-6 lg:grid-cols-5">
+        <div className="space-y-4 lg:col-span-3">
           <Panel>
-            <h2 className="text-lg font-semibold text-slate-900">Your subscriptions ({items.length})</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold text-slate-900">
+                Your subscriptions ({items.length})
+              </h2>
+              {items.length > 0 && (
+                <span className="text-xs font-medium text-slate-500">
+                  {items.filter((sub) => sub.status !== "cancelled").length} active
+                </span>
+              )}
+            </div>
 
             {items.length === 0 ? (
               <div className="mt-4">
@@ -68,18 +77,25 @@ export function SubscriptionsPage() {
                 {items.map((sub) => {
                   const selectedCard = cardList.find((card) => card.id === sub.cardId);
                   const assignFailed =
-                    assignCard.isError &&
-                    assignCard.variables?.subscriptionId === sub.id;
+                    assignCard.isError && assignCard.variables?.subscriptionId === sub.id;
                   return (
                     <li key={sub.id} className="py-4 first:pt-0 last:pb-0">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <p className="font-semibold text-slate-900">{sub.name}</p>
-                          <div className="mt-1 flex flex-wrap gap-1.5">
-                            <Badge tone={sub.status === "active" ? "success" : "neutral"}>
-                              {sub.status}
-                            </Badge>
-                            {sub.isTrial && <Badge tone="info">Free trial</Badge>}
+                      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                        <div className="flex min-w-0 items-start gap-3">
+                          <span
+                            aria-hidden="true"
+                            className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-sm font-bold text-indigo-700 ring-1 ring-indigo-100"
+                          >
+                            {sub.name.trim().charAt(0).toUpperCase() || "S"}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-slate-900">{sub.name}</p>
+                            <div className="mt-1 flex flex-wrap gap-1.5">
+                              <Badge tone={sub.status === "active" ? "success" : "neutral"}>
+                                {sub.status}
+                              </Badge>
+                              {sub.isTrial && <Badge tone="info">Free trial</Badge>}
+                            </div>
                           </div>
                         </div>
                         <p className="text-right font-semibold text-slate-900">
@@ -91,12 +107,12 @@ export function SubscriptionsPage() {
                         </p>
                       </div>
 
-                      <p className="mt-2 text-xs text-slate-600">
+                      <p className="mt-3 text-xs text-slate-600">
                         {sub.isTrial ? "Price after trial on " : "Next billing date: "}
                         {formatCalendarDate(sub.nextBillingDate)}
                       </p>
 
-                      <div className="mt-3 max-w-xs">
+                      <div className="mt-3 w-full max-w-full sm:max-w-xs">
                         <Label htmlFor={`link-${sub.id}`}>Guard card</Label>
                         <Select
                           id={`link-${sub.id}`}
@@ -104,7 +120,9 @@ export function SubscriptionsPage() {
                           disabled={pendingSubId === sub.id || cardList.length === 0}
                           onChange={(e) => void handleAssign(sub.id, e.target.value)}
                         >
-                          <option value="">{cardList.length === 0 ? "No cards available" : "No card linked"}</option>
+                          <option value="">
+                            {cardList.length === 0 ? "No cards available" : "No card linked"}
+                          </option>
                           {cardList.map((card) => (
                             <option key={card.id} value={card.id}>
                               {card.last4 ? `•••• ${card.last4}` : card.id} ({card.status})
@@ -113,15 +131,18 @@ export function SubscriptionsPage() {
                         </Select>
                         {selectedCard && (
                           <p className="mt-1 text-xs text-slate-500">
-                            Linked to {selectedCard.last4 ? `•••• ${selectedCard.last4}` : selectedCard.id}.
+                            Linked to{" "}
+                            {selectedCard.last4 ? `•••• ${selectedCard.last4}` : selectedCard.id}.
                           </p>
                         )}
                         {assignFailed && (
-                          <Alert tone="danger">
-                            {isApiError(assignCard.error)
-                              ? assignCard.error.message
-                              : "Could not link the card."}
-                          </Alert>
+                          <div className="mt-2">
+                            <Alert tone="danger">
+                              {isApiError(assignCard.error)
+                                ? assignCard.error.message
+                                : "Could not link the card."}
+                            </Alert>
+                          </div>
                         )}
                       </div>
                     </li>
@@ -134,13 +155,19 @@ export function SubscriptionsPage() {
           {cardList.length === 0 && (
             <Alert tone="info" title="No guard card yet">
               <p>
-                You can still track subscriptions. <Link to="/cards" className="font-semibold underline">Order a card</Link> to link one.
+                You can still track subscriptions.{" "}
+                <Link to="/cards" className="font-semibold underline">
+                  Order a card
+                </Link>{" "}
+                to link one.
               </p>
             </Alert>
           )}
         </div>
 
-        <SubscriptionForm />
+        <div className="lg:col-span-2">
+          <SubscriptionForm />
+        </div>
       </div>
     </>
   );

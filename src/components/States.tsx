@@ -13,7 +13,7 @@ export function LoadingState({ label = "Loading…" }: { label?: string }) {
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <Panel className="text-center">
+    <Panel className="border-dashed bg-white/70 text-center">
       <p className="font-semibold text-slate-800">{title}</p>
       {children && <div className="mx-auto mt-2 max-w-md text-sm text-slate-600">{children}</div>}
     </Panel>

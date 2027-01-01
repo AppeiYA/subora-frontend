@@ -64,7 +64,7 @@ export function SubscriptionForm() {
         : null;
 
   return (
-    <Panel>
+    <Panel className="lg:sticky lg:top-24">
       <h2 className="text-lg font-semibold text-slate-900">Add a subscription</h2>
       <p className="mt-1 text-sm text-slate-600">
         Track a paid plan or a free trial. Subora does not cancel subscriptions for you.
@@ -114,14 +114,16 @@ export function SubscriptionForm() {
               aria-invalid={Boolean(serverErrors.billing_cycle)}
             >
               <option value="monthly">Monthly</option>
-              <option value="yearly">Yearly (counted as 1/12 per month)</option>
+              <option value="yearly">Yearly (1/12 per month)</option>
             </Select>
             <FieldError message={serverErrors.billing_cycle} />
           </div>
         </div>
 
         <div>
-          <Label htmlFor="sub-date">{isTrial ? "Trial ends / first charge date" : "Next billing date"}</Label>
+          <Label htmlFor="sub-date">
+            {isTrial ? "Trial ends / first charge date" : "Next billing date"}
+          </Label>
           <Input
             id="sub-date"
             type="date"
@@ -133,7 +135,7 @@ export function SubscriptionForm() {
           <p className="mt-1 text-xs text-slate-500">Treated as a calendar date, not a timestamp.</p>
         </div>
 
-        <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700 ring-1 ring-slate-200/70 transition hover:bg-slate-100/70">
           <input
             type="checkbox"
             className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
@@ -148,7 +150,7 @@ export function SubscriptionForm() {
           </span>
         </label>
 
-        <Button type="submit" disabled={create.isPending}>
+        <Button type="submit" className="w-full sm:w-auto" disabled={create.isPending}>
           {create.isPending ? "Saving…" : "Add subscription"}
         </Button>
       </form>
