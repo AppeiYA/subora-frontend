@@ -1,5 +1,5 @@
 import { env } from "../../lib/env";
-import type { Envelope, TokenPairDto } from "../../types/api";
+import type { Envelope, ListDto, TokenPairDto } from "../../types/api";
 import { ApiError, RATE_LIMIT_MESSAGE } from "./errors";
 import {
   getRefreshInFlight,
@@ -137,6 +137,15 @@ async function request<T>(
     // Retry the original request exactly once.
     return await send<T>(method, path, body, options);
   }
+}
+
+/**
+ * List endpoints answer either as `{ items: [...] }` (OpenAPI spec) or as a
+ * bare array (current staging backend). Both shapes give the same list.
+ */
+export function toItems<T>(data: ListDto<T> | T[] | null | undefined): T[] {
+  if (Array.isArray(data)) return data;
+  return data?.items ?? [];
 }
 
 export const http: Http = {

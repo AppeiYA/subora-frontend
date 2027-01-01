@@ -1,8 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
-import { activateFallback } from "../src/services/fallback";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { activateFallback, isFallbackActive, resetFallback } from "../src/services/fallback";
 import { saveTokens } from "../src/services/http/session";
-import { renderApp } from "./helpers";
+import { ok, renderApp, stubFetch } from "./helpers";
 
 function signInToFallback() {
   activateFallback("cards");
@@ -22,6 +22,60 @@ function cardPanel(label: string): HTMLElement {
 beforeEach(() => {
   signInToFallback();
 });
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+function stubLiveCards(opts: { paid: () => boolean; orderId: string; onPay?: () => void }) {
+  return stubFetch((url, init) => {
+    if (url.endsWith("/auth/me")) {
+      return ok({ id: "usr_live", name: "Live User", email: "live@example.com" });
+    }
+    if (url.endsWith("/cards/pricing")) {
+      return ok({
+        online_card: {
+          card_issue_minor: 1005,
+          topup_fee_percent: "3.8",
+          topup_fixed_fee_minor: 10,
+          topup_min_minor: 500,
+        },
+      });
+    }
+    if (url.endsWith("/cards/orders") && init?.method === "POST") {
+      return ok({
+        id: opts.orderId,
+        status: "waiting",
+        pay_address: "TEST_DEPOSIT_ADDRESS",
+        pay_amount: "15.00",
+        pay_currency: "USDC",
+        pay_network: "Solana",
+      });
+    }
+    if (url.endsWith(`/dev/cards/orders/${opts.orderId}/pay`)) {
+      opts.onPay?.();
+      return ok({ id: opts.orderId, status: "completed", card_id: "vcard_live_1" });
+    }
+    if (url.endsWith(`/cards/orders/${opts.orderId}`)) {
+      return ok({
+        id: opts.orderId,
+        status: opts.paid() ? "completed" : "waiting",
+        card_id: opts.paid() ? "vcard_live_1" : null,
+      });
+    }
+    if (url.endsWith("/cards")) return ok([]);
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+}
+
+async function startOrder() {
+  renderApp("/cards");
+  fireEvent.change(await screen.findByLabelText("Amount to load onto the card (USD)"), {
+    target: { value: "15.00" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Create card order" }));
+  expect(await screen.findByText(/Deposit address/)).toBeTruthy();
+}
 
 describe("guard card flows", () => {
   it("orders a new card and issues it frozen after a simulated payment", async () => {
@@ -100,6 +154,47 @@ describe("guard card flows", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Hide now" }));
     await waitFor(() => expect(screen.queryByText("Card details")).toBeNull());
+  });
+
+  it("lets a live staging order finish with a simulated test payment", async () => {
+    resetFallback();
+    vi.stubEnv("VITE_STAGING", "true");
+    saveTokens({ accessToken: "live-access", refreshToken: "live-refresh" });
+    let paid = false;
+    const fetchMock = stubLiveCards({
+      orderId: "ord_stage_1",
+      paid: () => paid,
+      onPay: () => {
+        paid = true;
+      },
+    });
+
+    await startOrder();
+    expect(screen.getByText("This is a test address. Do not send real funds. Use Simulate payment below.")).toBeTruthy();
+    expect(screen.queryByText("Payment received")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Simulate payment" }));
+
+    expect(await screen.findByText("Payment received")).toBeTruthy();
+    expect(isFallbackActive()).toBe(false);
+    expect(
+      fetchMock.mock.calls.some(([input]) => String(input).endsWith("/dev/cards/orders/ord_stage_1/pay")),
+    ).toBe(true);
+  });
+
+  it("hides test tools and test-address notes on a live production backend", async () => {
+    resetFallback();
+    vi.stubEnv("VITE_STAGING", "false");
+    vi.stubEnv("VITE_API_URL", "https://api.subora.example");
+    saveTokens({ accessToken: "live-access", refreshToken: "live-refresh" });
+    const fetchMock = stubLiveCards({ orderId: "ord_live_1", paid: () => false });
+
+    await startOrder();
+    expect(screen.getByText("TEST_DEPOSIT_ADDRESS")).toBeTruthy();
+    expect(screen.getByText(/costs real money and may not be refundable/)).toBeTruthy();
+    expect(screen.queryByText(/staging/i)).toBeNull();
+    expect(screen.queryByText(/test address/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Simulate payment" })).toBeNull();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/dev/"))).toBe(false);
   });
 
   it("shows verification codes on request", async () => {

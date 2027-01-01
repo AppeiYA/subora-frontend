@@ -87,6 +87,53 @@ describe("auth flows", () => {
     });
   });
 
+  it("signs up against a staging backend that returns no tokens and lists bare arrays", async () => {
+    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const fetchMock = stubFetch((url) => {
+      if (url.endsWith("/auth/register")) {
+        return ok({ id: "usr_2", name: "Alan Turing", email: "alan@example.com" }, 201);
+      }
+      if (url.endsWith("/auth/login")) {
+        return ok({ access_token: "staging-access", refresh_token: "staging-refresh" });
+      }
+      if (url.endsWith("/auth/me")) {
+        return ok({ id: "usr_2", name: "Alan Turing", email: "alan@example.com" });
+      }
+      if (url.endsWith("/subscriptions")) {
+        return ok([
+          {
+            id: "sub_1",
+            name: "Netflix",
+            amount_minor: 1599,
+            currency: "USD",
+            billing_cycle: "monthly",
+            next_billing_date: soon,
+            is_trial: false,
+            status: "active",
+            created_at: new Date().toISOString(),
+          },
+        ]);
+      }
+      if (url.endsWith("/cards")) return ok([]);
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+
+    renderApp("/register");
+    fillRegister("Alan Turing", "alan@example.com", "Password123!");
+    fireEvent.click(await screen.findByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByRole("heading", { name: "Hi, Alan Turing" })).toBeTruthy();
+    expect(await screen.findByText("Netflix")).toBeTruthy();
+    expect(readTokens()).toEqual({
+      accessToken: "staging-access",
+      refreshToken: "staging-refresh",
+    });
+    expect(isFallbackActive()).toBe(false);
+    expect(
+      fetchMock.mock.calls.some(([input]) => String(input).endsWith("/auth/login")),
+    ).toBe(true);
+  });
+
   it("falls back to demo mode when the backend returns 500 on register", async () => {
     const fetchMock = stubFetch((url) => {
       if (url.endsWith("/auth/register")) return fail(500, "internal server error");

@@ -7,6 +7,7 @@ interface ImportMetaEnv {
   readonly VITE_DEMO_MODE?: string;
   readonly VITE_MOCK_CARDS?: string;
   readonly VITE_MOCK_FALLBACK?: string;
+  readonly VITE_STAGING?: string;
 }
 
 interface ImportMeta {

@@ -81,6 +81,8 @@ export function OrderPanel() {
   const isTopup = target !== "new";
   const minMinor = isTopup ? price.topupMinMinor : price.cardIssueMinor;
   const mockMoney = env.demoMode || fallbackActive;
+  // Test tools and test-address notes belong to demo, staging and test mode only.
+  const testTools = env.demoMode || env.mockCards || env.staging || fallbackActive;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -158,10 +160,23 @@ export function OrderPanel() {
 
       <div className="mt-4">
         <Alert tone="warning" title="Before you load money">
-          <p>
-            Loading money onto a card costs real money{mockMoney ? " outside this demo" : ""} and
-            may not be refundable. Start with the smallest amount you need.
-          </p>
+          {mockMoney ? (
+            <p>
+              This is a demo with test money only. Loading money onto a live card costs real money
+              and may not be refundable.
+            </p>
+          ) : testTools ? (
+            <p>
+              You are using a staging or test server. The deposit address is a test address: no real
+              transfer is needed. Use Simulate payment below to finish the order with test money.
+              Loading money onto a live card costs real money and may not be refundable.
+            </p>
+          ) : (
+            <p>
+              Loading money costs real money and may not be refundable. Pay the exact amount shown
+              to finish the order.
+            </p>
+          )}
         </Alert>
       </div>
 
@@ -262,6 +277,16 @@ export function OrderPanel() {
                   <code className="rounded bg-white/5 px-1 py-0.5">{order.payAddress}</code>
                 </p>
               )}
+              {order.payAddress &&
+                (testTools ? (
+                  <p className="text-xs text-slate-500">
+                    This is a test address. Do not send real funds. Use Simulate payment below.
+                  </p>
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    Send the exact amount to this address before the order expires.
+                  </p>
+                ))}
             </div>
           )}
 
@@ -271,7 +296,7 @@ export function OrderPanel() {
             </p>
           )}
 
-          {mockMoney && isOpen && (
+          {isOpen && testTools && (
             <div className="mt-4">
               <Button
                 variant="secondary"
@@ -281,6 +306,9 @@ export function OrderPanel() {
               >
                 {simulatePay.isPending ? "Simulating…" : "Simulate payment"}
               </Button>
+              <p className="mt-2 text-xs text-slate-500">
+                Test and staging only: marks this order paid with no real money.
+              </p>
               {simulatePay.isError && (
                 <div className="mt-2">
                   <ErrorState error={simulatePay.error} />

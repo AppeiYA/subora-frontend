@@ -52,6 +52,7 @@ cp .env.example .env
 | `VITE_DEMO_MODE` | `true` in local development shows the "Demo: no real money" banner, **Simulate payment** and **Simulate purchase** buttons, and hides `pay_address` and checkout links. Always compiled out of production builds. |
 | `VITE_MOCK_CARDS` | `true` uses the typed in-memory `cards.mock.ts` implementation instead of the live card API. Subscriptions still use the live API. |
 | `VITE_MOCK_FALLBACK` | `true` (default) switches the whole app to in-memory demo data when the backend is unreachable or returns 5xx. Set to `false` to always show live errors. |
+| `VITE_STAGING` | `true` marks the backend as staging. Localhost and URLs with `staging` or `test` in the host count as staging too. Staging, demo and fallback mode show **Simulate payment** and test-address notes. A live production backend hides them and shows real payment copy only. |
 
 `.env` is gitignored. Do not put secrets in `VITE_*` variables — Vite embeds all of them in the
 browser bundle.
@@ -111,14 +112,25 @@ tests/                 user-flow tests (auth, subscriptions, cards) and fallback
   providers — do not rely on it to block every charge.
 - Loading money onto a card may **not be refundable**. The UI warns before ordering and unfreezing.
 
+## Deployment notes
+
+- `vercel.json` rewrites every path to `/index.html`, so deep links such as `/dashboard` and
+  `/login` work on Vercel.
+- The backend's `/dev/...` test routes are not production features. In demo, staging and fallback
+  mode, the order screen shows a "Simulate payment" button and test-address notes for open orders.
+  On a live production backend these controls are hidden. Set `VITE_STAGING=true` in Vercel when
+  the build points at a staging backend (or use an API host that contains `staging` or `test`).
+
 ## Differences between the task description, OpenAPI spec and backend code
 
 The frontend follows the OpenAPI document (`subora-api.json`):
 
 1. `POST /auth/register` returns a token pair (201, `TokenEnvelope`). The service saves the tokens
-   and signs the user in right away; no follow-up `/auth/login` call is made.
+   and signs the user in right away. The staging backend returns only the user, so when tokens are
+   missing the service calls `POST /auth/login` with the same credentials to get tokens.
 2. List endpoints wrap their array in `data.items`: `GET /subscriptions`, `GET /cards` and
-   `GET /cards/{id}/transactions`. Services read `data.items`.
+   `GET /cards/{id}/transactions`. The staging backend returns a bare array. `toItems()` in
+   `src/services/http/client.ts` accepts both shapes.
 3. `PUT /subscriptions/{id}/card` is a real service method; with `VITE_MOCK_CARDS=true`, linking a
    mock card is kept in memory so the screen still works.
 4. `GET /cards/pricing` returns `{online_card: {card_issue_minor, topup_fee_percent,

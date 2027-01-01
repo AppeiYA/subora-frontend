@@ -20,14 +20,23 @@ function toTokenPair(dto: TokenPairDto): TokenPair {
 }
 
 export const liveAuthService: AuthService = {
-  // POST /auth/register returns a token pair (201) and logs the user in.
+  // POST /auth/register logs the user in. The spec returns a token pair (201).
+  // The staging backend returns only the user, so log in to get tokens then.
   async register(input) {
-    const dto = await http.post<TokenPairDto>("/auth/register", {
+    const email = input.email.trim();
+    const password = input.password;
+    const dto = await http.post<Partial<TokenPairDto>>("/auth/register", {
       name: input.name.trim(),
-      email: input.email.trim(),
-      password: input.password,
+      email,
+      password,
     });
-    const tokens = toTokenPair(dto);
+    if (dto?.access_token && dto.refresh_token) {
+      const tokens = toTokenPair(dto as TokenPairDto);
+      saveTokens(tokens);
+      return tokens;
+    }
+    const loginDto = await http.post<TokenPairDto>("/auth/login", { email, password });
+    const tokens = toTokenPair(loginDto);
     saveTokens(tokens);
     return tokens;
   },
