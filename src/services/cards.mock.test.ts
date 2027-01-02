@@ -13,10 +13,20 @@ describe("cards mock service", () => {
     expect(order.status).toBe("waiting");
     expect(order.payAmount).toBeTruthy();
 
+    // While open, GET returns the payment fields from creation.
+    const open = await cardsMockService.getOrder(order.id);
+    expect(open.payAmount).toBe(order.payAmount);
+    expect(open.expiresAt).toBe(order.expiresAt);
+    expect(open.payAddress).toBe(order.payAddress);
+
     const paid = await cardsMockService.simulatePayment(order.id);
     expect(paid.status).toBe("completed");
     expect(paid.cardId).toBeTruthy();
-    expect(await cardsMockService.getOrder(order.id)).toEqual(paid);
+    const finished = await cardsMockService.getOrder(order.id);
+    expect(finished.status).toBe("completed");
+    expect(finished.cardId).toBe(paid.cardId);
+    expect(finished.payAmount).toBeNull();
+    expect(finished.payAddress).toBeNull();
 
     const cardId = paid.cardId!;
     const card = await cardsMockService.getCard(cardId);

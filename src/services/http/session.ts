@@ -1,3 +1,4 @@
+import { clearAllOpenOrderIds } from "../../lib/openOrder";
 import { ApiError } from "./errors";
 
 /**
@@ -67,6 +68,7 @@ export function clearSession(): void {
   if (!store) return;
   store.removeItem(ACCESS_KEY);
   store.removeItem(REFRESH_KEY);
+  clearAllOpenOrderIds();
   tokenListeners.forEach((listener) => listener());
 }
 

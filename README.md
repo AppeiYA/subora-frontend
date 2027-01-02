@@ -95,9 +95,12 @@ tests/                 user-flow tests (auth, subscriptions, cards) and staging 
   error. The only mock is the typed card mock selected by `VITE_MOCK_CARDS=true` in demo, staging
   and test mode.
 - Hooks own query keys, `useQuery`/`useMutation` and invalidation.
-- The open card order ID is saved in `localStorage` under `subora.open_order_id`. After a reload,
-  the cards screen reads it and resumes polling. The key is removed when the order reaches a final
-  status.
+- The open card order ID is saved in `localStorage` under
+  `subora.open_order_id:<userId>`, one key per user. After a reload, the cards screen reads the
+  key for the signed-in user and resumes polling. The key is removed on logout, when the order
+  reaches a final status, and when the backend returns 404 for the saved order. The order status
+  response carries the payment fields while the order is open, so the amount, expiry, deposit
+  address and checkout link stay visible after a reload (demo mode still hides address and link).
 - Reveal and codes bypass TanStack Query: `useCardSecrets` holds them in component state only,
   fetched on a button press and cleared after 60 seconds (or on unmount).
 - Refresh tokens are single-use: `session.ts` runs one refresh at a time via a single-flight promise
@@ -135,8 +138,10 @@ The frontend follows the OpenAPI document (`subora-api.json`):
    mock card is kept in memory so the screen still works.
 4. `GET /cards/pricing` returns `{online_card: {card_issue_minor, topup_fee_percent,
    topup_fixed_fee_minor, topup_min_minor}}`, wrapped rather than flat; `cards.service.ts` unwraps it.
-5. `GET /cards/orders/{id}` returns only `{id, status, card_id?}`, not the full order with checkout
-   details. Polling uses this status endpoint; full payment details come from `POST /cards/orders`.
+5. `GET /cards/orders/{id}` returns the payment fields (`checkout_url`, `pay_address`, `pay_amount`,
+   `pay_amount_minor`, `pay_currency`, `pay_network`, `expires_at`) while the order is not final,
+   and omits them once the order is final. The service maps all of them, and the cards screen uses
+   the latest response so a reload still shows the payment details.
 6. `POST /cards/orders` omits `checkout_url`, `pay_address`, `pay_amount`, `expires_at` when not yet
    available and also returns `pay_amount_minor`, `pay_currency`, `pay_network`.
 7. `GET /cards/{id}/codes` returns `{codes: [...], wallet_code_status?}` rather than a bare array.
@@ -147,7 +152,7 @@ The frontend follows the OpenAPI document (`subora-api.json`):
 
 ## Verification status
 
-- `npm run build`, `npm test` (53 tests: 31 unit tests in `src/` and 22 flow/staging tests in
+- `npm run build`, `npm test` (57 tests: 31 unit tests in `src/` and 26 flow/staging tests in
   `tests/`), `npm run lint` pass.
 - The ESLint `fetch` restriction was checked by linting a temporary file outside `services/http`.
 - Register, login, `/auth/me`, `/auth/refresh`, logout, create subscription, list subscriptions,

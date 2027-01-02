@@ -1,4 +1,5 @@
 import { parsePercentToBasisPoints } from "../lib/money";
+import { TERMINAL_ORDER_STATUSES } from "../types/domain";
 import type {
   CardCode,
   CardOrder,
@@ -144,7 +145,21 @@ export const cardsMockService: CardsService = {
 
   async getOrder(orderId) {
     await delay();
-    return orderStatus(requireOrder(orderId));
+    const order = requireOrder(orderId);
+    if (TERMINAL_ORDER_STATUSES.includes(order.status)) {
+      // The backend omits payment fields once the order is final.
+      return {
+        ...order,
+        checkoutUrl: null,
+        payAddress: null,
+        payAmount: null,
+        payAmountMinor: null,
+        payCurrency: null,
+        payNetwork: null,
+        expiresAt: null,
+      };
+    }
+    return { ...order };
   },
 
   async listCards() {
