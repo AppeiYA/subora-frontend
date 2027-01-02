@@ -48,7 +48,7 @@ export function CardItem({ card }: { card: VirtualCard }) {
 
   const statusMutation = freeze.isPending ? freeze : unfreeze.isPending ? unfreeze : null;
   const statusError = freeze.isError ? freeze.error : unfreeze.isError ? unfreeze.error : null;
-  const showSimulate = env.demoMode || env.mockCards;
+  const showSimulate = env.demoMode || env.mockCards || env.staging;
   const terminal = card.status === "pending" || card.status === "failed" || card.status === "closed";
   const cardLabel = card.last4 ? `•••• ${card.last4}` : card.id;
 
