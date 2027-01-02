@@ -89,12 +89,11 @@ export interface CardOrderDto {
   expires_at?: string;
 }
 
-/** GET /cards/orders/{id} returns status only. */
-export interface OrderStatusResponseDto {
-  id: string;
-  status: OrderStatusDto;
-  card_id?: string | null;
-}
+/**
+ * GET /cards/orders/{id} returns the order with its payment fields while the
+ * order is not final. Final orders omit the payment fields.
+ */
+export type OrderStatusResponseDto = CardOrderDto;
 
 export type CardStatusDto = "pending" | "active" | "frozen" | "failed" | "closed";
 

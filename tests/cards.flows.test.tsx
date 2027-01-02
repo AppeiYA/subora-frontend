@@ -1,9 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { saveTokens } from "../src/services/http/session";
-import { ok, renderApp, stubFetch } from "./helpers";
+import { fail, ok, renderApp, stubFetch } from "./helpers";
 
-const OPEN_ORDER_KEY = "subora.open_order_id";
+const openOrderKey = (userId: string) => `subora.open_order_id:${userId}`;
+const OPEN_ORDER_KEY = openOrderKey("usr_live");
 
 function enableMockCards() {
   vi.stubEnv("VITE_MOCK_CARDS", "true");
@@ -264,6 +265,145 @@ describe("guard card flows", () => {
       fetchMock.mock.calls.some(([input]) => String(input).endsWith("/cards/orders/ord_resume")),
     ).toBe(true);
     await waitFor(() => expect(localStorage.getItem(OPEN_ORDER_KEY)).toBeNull());
+  });
+
+  it("shows amount, expiry and checkout details after reload while the order is open", async () => {
+    signInLiveStaging();
+    localStorage.setItem(OPEN_ORDER_KEY, "ord_reload");
+    const expires = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    stubFetch((url) => {
+      if (url.endsWith("/auth/me")) {
+        return ok({ id: "usr_live", name: "Live User", email: "live@example.com" });
+      }
+      if (url.endsWith("/cards/pricing")) {
+        return ok({
+          online_card: {
+            card_issue_minor: 1005,
+            topup_fee_percent: "3.8",
+            topup_fixed_fee_minor: 10,
+            topup_min_minor: 500,
+          },
+        });
+      }
+      if (url.endsWith("/cards/orders/ord_reload")) {
+        return ok({
+          id: "ord_reload",
+          status: "waiting",
+          card_id: null,
+          checkout_url: "https://pay.example/checkout/ord_reload",
+          pay_address: "RELOAD_DEPOSIT_ADDRESS",
+          pay_amount: "15.00",
+          pay_amount_minor: 1500,
+          pay_currency: "USDC",
+          pay_network: "Solana",
+          expires_at: expires,
+        });
+      }
+      if (url.endsWith("/cards")) return ok([]);
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+
+    renderApp("/cards");
+    expect(await screen.findByRole("heading", { name: "Order ord_reload" })).toBeTruthy();
+    expect(await screen.findByText(/Amount to pay/)).toBeTruthy();
+    expect(screen.getByText(/15\.00/)).toBeTruthy();
+    expect(screen.getByText(/USDC/)).toBeTruthy();
+    expect(screen.getByText(/Solana/)).toBeTruthy();
+    expect(screen.getByText(/Expires:/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Open checkout/ }).getAttribute("href")).toBe(
+      "https://pay.example/checkout/ord_reload",
+    );
+    expect(screen.getByText("RELOAD_DEPOSIT_ADDRESS")).toBeTruthy();
+  });
+
+  it("keeps the saved open order separate for each user", async () => {
+    signInLiveStaging();
+    localStorage.setItem(openOrderKey("usr_a"), "ord_user_a");
+    const fetchMock = stubFetch((url, init) => {
+      if (url.endsWith("/auth/me")) {
+        return ok({ id: "usr_b", name: "User B", email: "b@example.com" });
+      }
+      if (url.endsWith("/cards/pricing")) {
+        return ok({
+          online_card: {
+            card_issue_minor: 1005,
+            topup_fee_percent: "3.8",
+            topup_fixed_fee_minor: 10,
+            topup_min_minor: 500,
+          },
+        });
+      }
+      if (url.endsWith("/cards/orders") && init?.method === "POST") {
+        return ok({
+          id: "ord_user_b",
+          status: "waiting",
+          pay_address: "USER_B_DEPOSIT_ADDRESS",
+          pay_amount: "15.00",
+          pay_currency: "USDC",
+        });
+      }
+      if (url.endsWith("/cards/orders/ord_user_b")) {
+        return ok({
+          id: "ord_user_b",
+          status: "waiting",
+          card_id: null,
+          pay_address: "USER_B_DEPOSIT_ADDRESS",
+          pay_amount: "15.00",
+          pay_currency: "USDC",
+        });
+      }
+      if (url.endsWith("/cards")) return ok([]);
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+
+    renderApp("/cards");
+    expect(await screen.findByLabelText("Amount to load onto the card (USD)")).toBeTruthy();
+    // User A's saved order is not loaded or polled for user B.
+    expect(screen.queryByRole("heading", { name: "Order ord_user_a" })).toBeNull();
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([input]) => String(input).includes("ord_user_a")),
+      ).toBe(false),
+    );
+
+    fireEvent.change(screen.getByLabelText("Amount to load onto the card (USD)"), {
+      target: { value: "15.00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create card order" }));
+    expect(await screen.findByRole("heading", { name: "Order ord_user_b" })).toBeTruthy();
+    expect(localStorage.getItem(openOrderKey("usr_b"))).toBe("ord_user_b");
+    expect(localStorage.getItem(openOrderKey("usr_a"))).toBe("ord_user_a");
+  });
+
+  it("clears a saved open order when the backend returns 404", async () => {
+    signInLiveStaging();
+    localStorage.setItem(OPEN_ORDER_KEY, "ord_gone");
+    const fetchMock = stubFetch((url) => {
+      if (url.endsWith("/auth/me")) {
+        return ok({ id: "usr_live", name: "Live User", email: "live@example.com" });
+      }
+      if (url.endsWith("/cards/pricing")) {
+        return ok({
+          online_card: {
+            card_issue_minor: 1005,
+            topup_fee_percent: "3.8",
+            topup_fixed_fee_minor: 10,
+            topup_min_minor: 500,
+          },
+        });
+      }
+      if (url.endsWith("/cards/orders/ord_gone")) return fail(404, "order not found");
+      if (url.endsWith("/cards")) return ok([]);
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+
+    renderApp("/cards");
+    expect(await screen.findByLabelText("Amount to load onto the card (USD)")).toBeTruthy();
+    await waitFor(() => expect(localStorage.getItem(OPEN_ORDER_KEY)).toBeNull());
+    expect(screen.queryByRole("heading", { name: "Order ord_gone" })).toBeNull();
+    expect(
+      fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/cards/orders/ord_gone")),
+    ).toHaveLength(1);
   });
 
   it("shows verification codes on request", async () => {

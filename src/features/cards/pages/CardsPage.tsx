@@ -1,12 +1,14 @@
 import { DemoDisclaimer } from "../../../components/AppShell";
 import { EmptyState, ErrorState, LoadingState } from "../../../components/States";
 import { Alert, PageHeader } from "../../../components/ui";
+import { useMe } from "../../auth/hooks/useAuth";
 import { useCards } from "../hooks/useCards";
 import { CardItem } from "../components/CardItem";
 import { OrderPanel } from "../components/OrderPanel";
 
 export function CardsPage() {
   const cards = useCards();
+  const me = useMe();
 
   return (
     <>
@@ -29,7 +31,7 @@ export function CardsPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-5">
         <div className="space-y-4 lg:col-span-2">
-          <OrderPanel />
+          <OrderPanel key={me.data?.id ?? "anonymous"} />
         </div>
 
         <div className="space-y-4 lg:col-span-3">

@@ -4,7 +4,9 @@ import { useToast } from "../../../components/Toast";
 import { Alert, Badge, Button, FieldError, Input, Label, Panel, Select } from "../../../components/ui";
 import { env } from "../../../lib/env";
 import { formatDecimalUSD, formatMinor, parseMoneyToMinor } from "../../../lib/money";
+import { clearOpenOrderId, readOpenOrderId, saveOpenOrderId } from "../../../lib/openOrder";
 import { fieldErrors, isApiError } from "../../../services/http/errors";
+import { useMe } from "../../auth/hooks/useAuth";
 import { TERMINAL_ORDER_STATUSES, type CardOrder, type VirtualCard } from "../../../types/domain";
 import {
   useCardPricing,
@@ -25,52 +27,38 @@ const STATUS_TONE: Record<string, "info" | "success" | "warning" | "danger" | "n
   pending: "info",
 };
 
-const OPEN_ORDER_KEY = "subora.open_order_id";
-
-function readOpenOrderId(): string | null {
-  try {
-    return localStorage.getItem(OPEN_ORDER_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function saveOpenOrderId(id: string): void {
-  try {
-    localStorage.setItem(OPEN_ORDER_KEY, id);
-  } catch {
-    // Storage may be unavailable; polling still works for this page load.
-  }
-}
-
-function clearOpenOrderId(): void {
-  try {
-    localStorage.removeItem(OPEN_ORDER_KEY);
-  } catch {
-    // Ignore unavailable storage.
-  }
-}
-
 export function OrderPanel() {
+  const me = useMe();
+  const userId = me.data?.id ?? null;
   const pricing = useCardPricing();
   const cards = useCards();
   const createOrder = useCreateOrder();
   const simulatePay = useSimulatePayment();
   const toast = useToast();
-  const [order, setOrder] = useState<CardOrder | null>(null);
-  const [openOrderId, setOpenOrderId] = useState<string | null>(() => readOpenOrderId());
+  const [sessionOrder, setSessionOrder] = useState<{ userId: string; order: CardOrder } | null>(
+    null,
+  );
+  // Read the saved order for the signed-in user on mount. The cards page remounts
+  // this panel when the user changes, so a stored ID never moves between users.
+  const [openOrderId, setOpenOrderId] = useState<string | null>(() =>
+    userId ? readOpenOrderId(userId) : null,
+  );
   const [target, setTarget] = useState<string>("new");
   const [amount, setAmount] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
 
+  // An order created in this session belongs to the user who created it.
+  const order = sessionOrder && sessionOrder.userId === userId ? sessionOrder.order : null;
   const activeOrderId = order?.id ?? openOrderId;
   const orderStatus = useOrderStatus(activeOrderId);
   const latestStatus = orderStatus.data?.status ?? order?.status ?? null;
+  const notFound =
+    Boolean(activeOrderId) && isApiError(orderStatus.error) && orderStatus.error.status === 404;
   const previousStatus = useRef<string | null>(null);
 
   useEffect(() => {
     if (latestStatus && TERMINAL_ORDER_STATUSES.includes(latestStatus)) {
-      clearOpenOrderId();
+      if (userId) clearOpenOrderId(userId);
     }
     if (latestStatus && latestStatus !== previousStatus.current) {
       if (latestStatus === "completed") {
@@ -88,7 +76,18 @@ export function OrderPanel() {
       }
       previousStatus.current = latestStatus;
     }
-  }, [latestStatus, toast]);
+  }, [latestStatus, toast, userId]);
+
+  // A saved order that the backend no longer knows about is dropped.
+  useEffect(() => {
+    if (!notFound) return;
+    if (userId) clearOpenOrderId(userId);
+    toast({
+      tone: "info",
+      title: "Order not found",
+      message: "The saved order is no longer on the server. Create a new order to continue.",
+    });
+  }, [notFound, userId, toast]);
 
   if (pricing.isPending || cards.isPending) {
     return <LoadingState label="Loading card prices…" />;
@@ -130,9 +129,9 @@ export function OrderPanel() {
         amountMinor,
         ...(isTopup ? { cardId: target } : {}),
       });
-      setOrder(created);
+      setSessionOrder({ userId: userId ?? "", order: created });
       setOpenOrderId(created.id);
-      saveOpenOrderId(created.id);
+      if (userId) saveOpenOrderId(userId, created.id);
       toast({
         tone: "info",
         title: "Order created",
@@ -160,6 +159,14 @@ export function OrderPanel() {
     currentStatus !== "failed" &&
     currentStatus !== "expired" &&
     currentStatus !== "underpaid";
+  // GET /cards/orders/{id} returns payment fields while the order is not final,
+  // so a reload can show the same details as the creation response.
+  const payAmount = orderStatus.data?.payAmount ?? order?.payAmount ?? null;
+  const payCurrency = orderStatus.data?.payCurrency ?? order?.payCurrency ?? null;
+  const payNetwork = orderStatus.data?.payNetwork ?? order?.payNetwork ?? null;
+  const expiresAt = orderStatus.data?.expiresAt ?? order?.expiresAt ?? null;
+  const checkoutUrl = orderStatus.data?.checkoutUrl ?? order?.checkoutUrl ?? null;
+  const payAddress = orderStatus.data?.payAddress ?? order?.payAddress ?? null;
 
   return (
     <Panel>
@@ -252,7 +259,7 @@ export function OrderPanel() {
         </Button>
       </form>
 
-      {activeOrderId && (
+      {activeOrderId && !notFound && (
         <div className="mt-6 border-t border-white/10 pt-5">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="min-w-0 break-all font-semibold text-slate-100">
@@ -269,18 +276,18 @@ export function OrderPanel() {
             </div>
           )}
 
-          {order?.payAmount && (
+          {payAmount && (
             <p className="mt-3 rounded-xl bg-white/5 p-3 text-sm text-slate-300 ring-1 ring-white/10">
               Amount to pay:{" "}
               <strong>
-                {order.payAmount} {order.payCurrency ?? "USDC"}
+                {payAmount} {payCurrency ?? "USDC"}
               </strong>
-              {order.payNetwork ? ` on ${order.payNetwork}` : ""}
+              {payNetwork ? ` on ${payNetwork}` : ""}
             </p>
           )}
-          {order?.expiresAt && (
+          {expiresAt && (
             <p className="mt-2 text-xs text-slate-500">
-              Expires: {new Date(order.expiresAt).toLocaleString()}
+              Expires: {new Date(expiresAt).toLocaleString()}
             </p>
           )}
 
@@ -291,11 +298,11 @@ export function OrderPanel() {
           )}
 
           {/* Hidden in demo mode so nobody can send real money. */}
-          {!env.demoMode && (order?.checkoutUrl || order?.payAddress) && isOpen && (
+          {!env.demoMode && (checkoutUrl || payAddress) && isOpen && (
             <div className="mt-4 space-y-2 rounded-xl border border-white/10 p-4 text-sm">
-              {order.checkoutUrl && (
+              {checkoutUrl && (
                 <a
-                  href={order.checkoutUrl}
+                  href={checkoutUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-block font-semibold text-emerald-400 hover:underline"
@@ -303,13 +310,13 @@ export function OrderPanel() {
                   Open checkout →
                 </a>
               )}
-              {order.payAddress && (
+              {payAddress && (
                 <p className="break-all text-slate-300">
                   Deposit address:{" "}
-                  <code className="rounded bg-white/5 px-1 py-0.5">{order.payAddress}</code>
+                  <code className="rounded bg-white/5 px-1 py-0.5">{payAddress}</code>
                 </p>
               )}
-              {order.payAddress &&
+              {payAddress &&
                 (testTools ? (
                   <p className="text-xs text-slate-500">
                     This is a test address. Do not send real funds. Use Simulate payment below.

@@ -165,6 +165,7 @@ describe("auth flows", () => {
       throw new Error(`unexpected fetch: ${url}`);
     });
     saveTokens({ accessToken: "live-access", refreshToken: "live-refresh" });
+    localStorage.setItem("subora.open_order_id:usr_live", "ord_logout");
     renderApp("/dashboard");
 
     expect(await screen.findByRole("heading", { name: "Hi, Live User" })).toBeTruthy();
@@ -172,5 +173,6 @@ describe("auth flows", () => {
     fireEvent.click(screen.getByRole("button", { name: "Log out" }));
     expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();
     await waitFor(() => expect(readTokens()).toBeNull());
+    expect(localStorage.getItem("subora.open_order_id:usr_live")).toBeNull();
   });
 });

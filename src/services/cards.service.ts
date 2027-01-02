@@ -27,7 +27,7 @@ import { http, toItems } from "./http/client";
 export interface CardsService {
   getPricing(): Promise<CardPricing>;
   createOrder(input: CreateOrderInput): Promise<CardOrder>;
-  getOrder(id: string): Promise<CardOrderStatus>;
+  getOrder(id: string): Promise<CardOrder>;
   listCards(): Promise<VirtualCard[]>;
   getCard(id: string): Promise<VirtualCard>;
   freeze(id: string): Promise<VirtualCard>;
@@ -120,7 +120,7 @@ export const liveCardsService: CardsService = {
   },
 
   async getOrder(orderId) {
-    return toOrderStatus(await http.get<OrderStatusResponseDto>(`/cards/orders/${idPath(orderId)}`));
+    return toOrder(await http.get<OrderStatusResponseDto>(`/cards/orders/${idPath(orderId)}`));
   },
 
   async listCards() {

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cardsService } from "../../../services";
+import { isApiError } from "../../../services/http/errors";
 import { TERMINAL_ORDER_STATUSES, type CreateOrderInput, type SandboxTransactionInput } from "../../../types/domain";
 import { subscriptionKeys } from "../../subscriptions/hooks/useSubscriptions";
 
@@ -37,6 +38,8 @@ export const useOrderStatus = (orderId: string | null) => {
     queryFn: () => cardsService.getOrder(orderId!),
     enabled: Boolean(orderId),
     refetchInterval: (current) => {
+      // Stop polling when the order is final or no longer exists.
+      if (isApiError(current.state.error) && current.state.error.status === 404) return false;
       const status = current.state.data?.status;
       return status && TERMINAL_ORDER_STATUSES.includes(status) ? false : 5000;
     },
