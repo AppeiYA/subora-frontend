@@ -187,6 +187,85 @@ describe("guard card flows", () => {
     ).toBe(true);
   });
 
+  it("shows the simulate purchase form in staging and posts a declined purchase", async () => {
+    signInLiveStaging();
+    const fetchMock = stubFetch((url, init) => {
+      if (url.endsWith("/auth/me")) {
+        return ok({ id: "usr_live", name: "Live User", email: "live@example.com" });
+      }
+      if (url.endsWith("/cards/pricing")) {
+        return ok({
+          online_card: {
+            card_issue_minor: 1005,
+            topup_fee_percent: "3.8",
+            topup_fixed_fee_minor: 10,
+            topup_min_minor: 500,
+          },
+        });
+      }
+      if (url.endsWith("/cards")) {
+        return ok([{ id: "vcard_stage_2", status: "frozen", last4: "3003", balance_minor: 1500 }]);
+      }
+      if (url.endsWith("/dev/cards/vcard_stage_2/transactions") && init?.method === "POST") {
+        return ok({ id: "tx_declined_1", status: "declined", decline_reason: "sandbox_declined" });
+      }
+      if (url.endsWith("/cards/vcard_stage_2/transactions")) return ok([]);
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+
+    renderApp("/cards");
+    const heading = await screen.findByRole("heading", { level: 3, name: "Guard card •••• 3003" });
+    const panel = heading.closest("section");
+    if (!panel) throw new Error("No card panel found");
+    expect(screen.getByText("Simulate purchase (test cards only)")).toBeTruthy();
+
+    fireEvent.change(within(panel).getByLabelText("Outcome"), { target: { value: "declined" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Simulate purchase" }));
+
+    await waitFor(() => expect(panel.textContent).toContain("Result: declined"));
+    const call = fetchMock.mock.calls.find(([input]) =>
+      String(input).endsWith("/dev/cards/vcard_stage_2/transactions"),
+    );
+    expect(call).toBeTruthy();
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
+      outcome: "declined",
+      amount_minor: 500,
+      merchant: "Demo merchant",
+    });
+  });
+
+  it("hides the simulate purchase form on a live production backend", async () => {
+    vi.stubEnv("VITE_MOCK_CARDS", "false");
+    vi.stubEnv("VITE_STAGING", "false");
+    vi.stubEnv("VITE_API_URL", "https://api.subora.example");
+    saveTokens({ accessToken: "live-access", refreshToken: "live-refresh" });
+    stubFetch((url) => {
+      if (url.endsWith("/auth/me")) {
+        return ok({ id: "usr_live", name: "Live User", email: "live@example.com" });
+      }
+      if (url.endsWith("/cards/pricing")) {
+        return ok({
+          online_card: {
+            card_issue_minor: 1005,
+            topup_fee_percent: "3.8",
+            topup_fixed_fee_minor: 10,
+            topup_min_minor: 500,
+          },
+        });
+      }
+      if (url.endsWith("/cards")) {
+        return ok([{ id: "vcard_prod_1", status: "frozen", last4: "4004", balance_minor: 2500 }]);
+      }
+      if (url.endsWith("/cards/vcard_prod_1/transactions")) return ok([]);
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+
+    renderApp("/cards");
+    await screen.findByRole("heading", { level: 3, name: "Guard card •••• 4004" });
+    expect(screen.queryByText(/Simulate purchase/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Simulate purchase" })).toBeNull();
+  });
+
   it("hides test tools and test-address notes on a live production backend", async () => {
     vi.stubEnv("VITE_MOCK_CARDS", "false");
     vi.stubEnv("VITE_STAGING", "false");
